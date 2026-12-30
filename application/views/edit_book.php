@@ -2,7 +2,7 @@
 
 if($username = $this->session->userdata('username') || $this->input->cookie('username', false)){
 	
- $id = $_GET['id'];
+ $id = (int) $_GET['id'];
  
 	
 ?>

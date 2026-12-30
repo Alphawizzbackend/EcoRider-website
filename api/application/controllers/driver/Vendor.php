@@ -10,6 +10,9 @@ class Vendor extends REST_Controller
     public function __construct()
     {
         parent::__construct();
+        // Left over from another product: its model does not exist, so nothing in here can run
+        header('Content-Type: application/json');
+        exit(json_encode(['status' => FALSE, 'message' => 'This service is no longer available. Please update the app.']));
 
         $this->load->model(['vendor_model', 'user']);
         $this->load->library(['form_validation']);

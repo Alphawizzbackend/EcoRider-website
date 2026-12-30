@@ -44,7 +44,7 @@
 					<div class="adminuser1"></div>
 				
 						<div class="row btn-group" style="clear:both">
-						   <input type="hidden" value="<?php if(isset($_GET['role'])){ echo $_GET['role'];} ?>" id="get_role_id"/>
+						   <input type="hidden" value="<?php if(isset($_GET['role'])){ echo (int) $_GET['role'];} ?>" id="get_role_id"/>
 						   <?php  $roles =  $this->db->query("SELECT * FROM  role");
 							  foreach($roles->result_array('role') as $role) { ?> 
 						   <button class="btn btn-default <?php if(isset($_GET['role'])) { if($_GET['role']== $role['r_id']) { echo "active";}} ?>" type="button" style="text-transform:capitalize" onClick="location.href='<?php echo base_url();?>admin/role_management?role=<?php echo  $role['r_id'];?>'"><?php echo  $role['rolename'];?></button>  
@@ -77,12 +77,12 @@
 					 <?php
 						} else {
 						
-						$d = $_GET['role'];
+						$d = (int) $_GET['role'];
 						$check_role = $this->db->query("select * from role where r_id ='$d' ");
 						if($check_role->num_rows == 0) {
 						$this->load->view('role-management');
 						}
-						$d = $_GET['role'];
+						$d = (int) $_GET['role'];
 						
 						$role_id= $this->db->query("select * from role_permission where role_id ='$d' ");
 						if($role_id->num_rows == 1) {

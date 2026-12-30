@@ -84,8 +84,8 @@
 										<label>Transmission Type</label>
 										<select id="transmission_type" class="form-control select2" style="width: 100%;" name="transmission_type" required>
 											<option value='' disabled selected>Select Transmission Type</option>
-											<option value="manual" <?php echo (isset($edit_car_details->transmission_type) && $edit_car_details->transmission_type == 'Manual') ? 'selected' : ''; ?>>Manual</option>
-											<option value="auto" <?php echo (isset($edit_car_details->transmission_type) && $edit_car_details->transmission_type == 'Automatic') ? 'selected' : ''; ?>>Automatic</option>
+											<option value="manual" <?php echo (isset($edit_car_details->transmission_type) && $edit_car_details->transmission_type == 'manual') ? 'selected' : ''; ?>>Manual</option>
+											<option value="auto" <?php echo (isset($edit_car_details->transmission_type) && $edit_car_details->transmission_type == 'auto') ? 'selected' : ''; ?>>Automatic</option>
 										</select>
 									</div>
 								</div>

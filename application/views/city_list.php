@@ -1,48 +1,6 @@
 <?php include "includes/admin_header.php"; ?>
 
-<?php
 
-date_default_timezone_set("Asia/Calcutta");
-
-
-$current_date = date("Y-m-d");
-
-$current_time = date("H:i:s");
-//  print_r($current_time);die;
-
-$sql_clos = $this->db->query("SELECT *, CASE WHEN ('" . $current_date . "' BETWEEN rest.start_date AND rest.end_date AND rest.`is_active` = '1') THEN '1' ELSE '0' END as final_status FROM incentive_add as rest");
-$clo =    $sql_clos->result_array();
-
-
-foreach ($clo as $row_up) {
-
-
-    if ($row_up['end_date'] >= date("Y-m-d")) {
-
-
-        if ($row_up['final_status'] == "0") {
-
-            $sta = array("is_active" => 0);
-            $whr = array("id" => $row_up['id']);
-            $this->db->where($whr);
-            $this->db->update("incentive_add", $sta);
-        }
-        if ($row_up['final_status'] == "1") {
-
-            $sta = array("is_active" => 1);
-            $whr = array("id" => $row_up['id']);
-            $this->db->where($whr);
-            $this->db->update("incentive_add", $sta);
-        }
-    } else {
-
-        $sta = array("is_active" => 0);
-        $whr = array("id" => $row_up['id']);
-        $this->db->where($whr);
-        $this->db->update("incentive_add", $sta);
-    }
-}
-?>
 <link rel="stylesheet" href="//cdnjs.cloudflare.com/ajax/libs/bootstrap-select/1.6.3/css/bootstrap-select.min.css" />
 <script src="<?php echo base_url(); ?>assets/jquery-timepicker-min.js"></script>
 <style>
@@ -276,7 +234,7 @@ foreach ($clo as $row_up) {
                                                 <i class="fas fa-money-bill-wave"></i> Rate Configuration
                                             </h5>
                                         </div>
-                                        <div class="card-body d-flex">
+                                        <div class="card-body d-md-flex">
                                             <div class="col-md-4">
                                                 <div class="row">
                                                     <div class="col-md-12">
@@ -362,102 +320,52 @@ foreach ($clo as $row_up) {
             <div class="col-12">
                 <div class="card">
                     <div class="card-body">
-                        <div class="table-responsive m-t-40">
-                            <table id="example231" class="display nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
-
-                                <!-- <thead>
-                                        <tr>
-                                            <th>ID</th>
-                                            <th>City Name</th>
-                                            <th>Vehicle Type</th>
-                                            <th>Trip Type</th>
-                                            <th>Hourly Rate</th>
-                                            <th>Overtime Rate</th>
-                                            <th>Night Rate</th>
-                                            <th>Status</th>
-                                            <th>Action</th>
-                                        </tr>
-                                    </thead> -->
-
-                                <thead>
-                                    <tr>
-                                        <th>ID</th>
-                                        <th>City Name</th>
-                                        <th>Vehicle Type</th>
-                                        <th>Trip Type</th>
-                                        <th>Hourly Rate</th>
-                                        <th>Overtime Rate</th>
-                                        <th>Night Rate</th>
-                                        <th>Per KM Charge</th>
-                                        <th>Status</th>
-                                        <th>Action</th>
-                                    </tr>
-                                </thead>
-
-
-
-                                <?php
-
-                                $query1 = $this->db->query("
-                                        SELECT c.*, cm.car_model, tt.type AS trip_type, tt.id as trip_type_id
-                                        FROM city c
-                                        LEFT JOIN car_model cm ON c.car_model_id = cm.id
-                                        LEFT JOIN trip_types tt ON cm.is_minioutstation = tt.id
-                                        ORDER BY c.id DESC
-                                    ");
-                                $car_details = $query1->result();
-
-
-                                // $query1 = $this->db->query("
-                                //     SELECT c.*, cm.car_model, tt.type AS trip_type
-                                //     FROM city c
-                                //     LEFT JOIN car_model cm ON c.car_model_id = cm.id
-                                //     LEFT JOIN trip_types tt ON cm.is_minioutstation = tt.id
-                                //     ORDER BY c.id DESC
-                                // ");
-                                // $car_details = $query1->result();
-                                ?>
-
-
-
-                                <tbody>
-                                    <?php $i = 0;
-                                    if (!empty($car_details)) {
-                                        foreach ($car_details as $car_dtls) {
-                                            $i++; ?>
-                                            <tr class="odd gradeX">
-                                                <td class="center"><?php echo $i; ?></td>
-                                                <td class="center"><?php echo $car_dtls->name; ?></td>
-                                                <td class="center"><?php echo $car_dtls->car_model ?? '-'; ?></td>
-                                                <td class="center"><?php echo $car_dtls->trip_type ?? '-'; ?></td>
+                        <?php $this->load->view('partials/list_filter', array('list' => $list)); ?>
+<div class="table-responsive">
+<table id="cityList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
+<thead>
+<tr>
+<th>ID</th><th>City Name</th><th>Vehicle Type</th><th>Trip Type</th><th>Hourly Rate</th><th>Overtime Rate</th><th>Night Rate</th><th>Night Hours</th><th>Per KM Charge</th><th>Status</th><th>Action</th>
+</tr>
+</thead>
+<tbody>
+<?php if ($list['rows']) {
+foreach ($list['rows'] as $row1) {
+$car_dtls = (object) array_map(array('Admin_list', 'e'), $row1); ?>
+<tr>
+<td class="center"><?= $car_dtls->id ?></td>
+<td class="center"><?php echo $car_dtls->name; ?></td>
+                                                <td class="center"><?php echo $car_dtls->car_model ?: '-'; ?></td>
+                                                <td class="center"><?php echo $car_dtls->trip_type ?: '-'; ?></td>
 
                                                 <td class="center">
                                                     <span class="badge bg-success">
                                                         <i class="fas fa-clock"></i>
-                                                        ₹<?php echo number_format($car_dtls->hourly_rate ?? 0, 2); ?>/hr
+                                                        ₹<?php echo number_format((float) $car_dtls->hourly_rate, 2); ?>/hr
                                                     </span>
                                                 </td>
 
                                                 <td class="center">
                                                     <span class="badge bg-warning">
                                                         <i class="fas fa-plus-circle"></i>
-                                                        ₹<?php echo number_format($car_dtls->overtime_rate ?? 0, 2); ?>/hr
-                                                        <br><small>&lt;60m: ₹<?php echo number_format(($car_dtls->overtime_rate ?? 0) / 60, 2); ?>/min</small>
+                                                        ₹<?php echo number_format((float) $car_dtls->overtime_rate, 2); ?>/hr
+                                                        <br><small>&lt;60m: ₹<?php echo number_format((float) $car_dtls->overtime_rate / 60, 2); ?>/min</small>
                                                     </span>
                                                 </td>
 
                                                 <td class="center">
                                                     <span class="badge bg-danger">
                                                         <i class="fas fa-moon"></i>
-                                                        ₹<?php echo number_format($car_dtls->night_rate ?? 0, 2); ?>/hr
+                                                        ₹<?php echo number_format((float) $car_dtls->night_rate, 2); ?>/hr
                                                     </span>
                                                 </td>
 
+<td class="center"><?= $car_dtls->night_start ? substr($car_dtls->night_start, 0, 5) . ' - ' . substr($car_dtls->night_end, 0, 5) : 'Not set' ?></td>
                                                 <td class="center">
                                                     <?php if (in_array($car_dtls->trip_type_id, [3, 4])): ?>
                                                         <span class="badge bg-info">
                                                             <i class="fas fa-road"></i>
-                                                            ₹<?php echo number_format($car_dtls->per_km_rate ?? 0, 2); ?>/km
+                                                            ₹<?php echo number_format((float) $car_dtls->per_km_rate, 2); ?>/km
                                                         </span>
                                                     <?php else: ?>
                                                         <span class="badge bg-secondary">N/A</span>
@@ -508,13 +416,15 @@ foreach ($clo as $row_up) {
                                         <?php }
                                     } else { ?>
                                         <tr class="odd gradeX">
-                                            <td class="center" colspan="9">
-                                                No cities found. <a href="<?php echo base_url(); ?>admin/city">Add your first city</a>
+                                            <td class="center" colspan="11">
+                                                No cities match.
                                             </td>
                                         </tr>
                                     <?php } ?>
                                 </tbody>
                             </table>
+<?php $this->load->view('partials/list_pager', array('list' => $list)); ?>
+
 
 
                         </div>
@@ -561,7 +471,7 @@ foreach ($clo as $row_up) {
     });
 
     $(document).on('click', ".deleteqq", function() {
-        var r = confirm("Are you sure want to delete the Incentive details ");
+        var r = confirm("Are you sure you want to delete this city?");
         if (r == true) {
             var th = $(this);
             var id = $(this).attr('title');
@@ -628,9 +538,9 @@ foreach ($clo as $row_up) {
             closeOnConfirm: false,
         }, function() {
             if (status == '1') {
-                swal("Deactive!", "Incentive status has been inactivated.", "success");
+                swal("Deactive!", "City has been deactivated.", "success");
             } else {
-                swal("Active!", "Incentive status has been activated.", "success");
+                swal("Active!", "City has been activated.", "success");
             }
             var formData = {
                 'ids': ids,

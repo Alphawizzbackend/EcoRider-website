@@ -26,6 +26,15 @@ $settings_logo = $this->db->query("SELECT * From settings ")->row();
     <link href="<?php echo base_url(); ?>assets/css/style.css" rel="stylesheet">
     <!-- You can change the theme colors from here -->
     <link href="<?php echo base_url(); ?>assets/css/colors/blue.css" id="theme" rel="stylesheet">
+    <script>
+        // Uploaded picture not available: show a neutral placeholder instead of the broken image icon
+        document.addEventListener('error', function(e) {
+            var img = e.target;
+            if (!img || img.tagName !== 'IMG' || img.className.indexOf('img-missing') !== -1) return;
+            img.classList.add('img-missing');
+            img.src = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="#eceff1"/><text x="40" y="44" font-family="sans-serif" font-size="12" fill="#607d8b" text-anchor="middle">No image</text></svg>');
+        }, true);
+    </script>
     <script src="<?php echo base_url(); ?>assets/jquery-3.2.1.js"></script>
     <script src="<?php echo base_url(); ?>assets/jquery.validate.min.js" type="text/javascript"></script>
     <link rel="stylesheet" type="text/css" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css ">
@@ -128,7 +137,7 @@ $settings_logo = $this->db->query("SELECT * From settings ")->row();
                             <?php /*<li> <a class="has-arrow " href="<?php echo base_url();?>admin/import" aria-expanded="false"><i class="mdi mdi-bullseye"></i>Driver Import/Export</a></li>*/ ?>
                             <?php if (in_array('15', $page_name) || in_array('57', $page_name) || in_array('10', $page_name) || in_array('58', $page_name) || in_array('13', $page_name) || in_array('59', $page_name) || in_array('14', $page_name) || in_array('60', $page_name)) { ?>
                         </li>
-                        <li> <a class="has-arrow " href="#" aria-expanded="false"><i class="fa-solid fa-user-plus"></i><span class="hide-menu">User Management</span></a>
+                        <li> <a class="has-arrow " href="javascript:void(0)" aria-expanded="false"><i class="fa-solid fa-user-plus"></i><span class="hide-menu">User Management</span></a>
                             <ul aria-expanded="false" class="collapse">
                                 <?php if (in_array('9', $page_name)) {  ?>
                                     <li><a href="<?php echo base_url(); ?>admin/adduser"><i class="fa-solid fa-users"></i>Add User</a></li>
@@ -145,7 +154,7 @@ $settings_logo = $this->db->query("SELECT * From settings ")->row();
                             </ul>
                         </li>
 
-                        <li> <a class="has-arrow " href="#" aria-expanded="false"><span id="post" class="badge"></span><i class="fa-solid fa-car"></i><span class="hide-menu">Driver Management</span></a>
+                        <li> <a class="has-arrow " href="javascript:void(0)" aria-expanded="false"><span id="post" class="badge"></span><i class="fa-solid fa-car"></i><span class="hide-menu">Driver Management</span></a>
                             <ul aria-expanded="false" class="collapse">
                                 <?php if (in_array('31', $page_name)) {
 
@@ -153,16 +162,10 @@ $settings_logo = $this->db->query("SELECT * From settings ")->row();
                                 ?>
                                     <li><a href="<?php echo base_url(); ?>admin/add_driver"><i class="fa-solid fa-circle-plus"></i> Add Driver</a></li>
                                     <?php
-                                    $query = $this->db->query("SELECT *, driver_details.id as driver_id FROM driver_details
-                                       LEFT JOIN car_categories ON driver_details.car_type = car_categories.id
-                                       LEFT JOIN car_model ON driver_details.car_model = car_model.id
-                                       WHERE driver_details.reject = '0' AND driver_details.online_ofline = 1
-                                       ORDER BY driver_details.id DESC");
-
-                                    $data['driver_details'] = $query->result_array();
-                                    $driver_count = $query->num_rows();
+                                    // the number of drivers in the list behind this link
+                                    $driver_count = $this->db->query("SELECT COUNT(*) AS c FROM driver_details WHERE reject IS NULL OR reject <> 1")->row()->c;
                                     ?>
-                                    <li class="viewstyle"><a href="<?php echo base_url(); ?>admin/view_driver?is_verified=0&is_active=1"><i class="fa-solid fa-list-check"></i>
+                                    <li class="viewstyle"><a href="<?php echo base_url(); ?>admin/view_driver"><i class="fa-solid fa-list-check"></i>
                                             <div class="taxicount"><span class=""><?php echo $driver_count; ?></span></div>List Driver
                                         </a></li>
                                     <?php
@@ -170,7 +173,7 @@ $settings_logo = $this->db->query("SELECT * From settings ")->row();
                                     $row = $query->row('driver_details');
                                     ?>
 
-                                    <li class="viewstyle"><a href="<?php echo base_url(); ?>admin/view_driver_status?is_verified=0&is_active=1"><i class="fa-solid fa-square-xmark"></i>
+                                    <li class="viewstyle"><a href="<?php echo base_url(); ?>admin/view_driver_status"><i class="fa-solid fa-square-xmark"></i>
                                             <div class="taxicount"><span class=""><?php echo $row->count; ?></span></div>List Driver Rejected Profile
                                         </a></li>
                                     <li> <a href="<?php echo base_url(); ?>admin/view_map" aria-expanded="false"><i class="fa-solid fa-map-location-dot"></i>Live Drivers</a></li>
@@ -188,7 +191,7 @@ $settings_logo = $this->db->query("SELECT * From settings ")->row();
                             </ul>
                         </li>
 
-                        <li> <a class="has-arrow " href="#" aria-expanded="false"><i class="fa-solid fa-bars-progress"></i><span class="hide-menu">Ride Management</span></a>
+                        <li> <a class="has-arrow " href="javascript:void(0)" aria-expanded="false"><i class="fa-solid fa-bars-progress"></i><span class="hide-menu">Ride Management</span></a>
 
                             <?php if (in_array('15', $page_name) || in_array('57', $page_name)) { ?>
                                 <ul aria-expanded="false" class="collapse">
@@ -209,12 +212,17 @@ $settings_logo = $this->db->query("SELECT * From settings ")->row();
                     <?php }
                             if (in_array('61', $page_name)) { ?>
                     <li> <a class="" href="<?php echo base_url(); ?>admin/admin_commission" aria-expanded="false"><i class="fa-solid fa-money-bill-trend-up"></i>
-                            Admin Commission</a>
+                            <span class="hide-menu">Admin Commission</span></a>
                     </li>
+                    <?php if ($this->session->userdata('role-admin') == 'admin') { ?>
+                    <li> <a class="" href="<?php echo base_url(); ?>admin/driver_earnings" aria-expanded="false"><i class="fa-solid fa-sack-dollar"></i>
+                            <span class="hide-menu">Driver Earnings</span></a>
+                    </li>
+                    <?php } ?>
                     <?php }
                             if (in_array('33', $page_name)) { ?>
                     <li class="treeview">
-                        <a href="#" class="has-arrow">
+                        <a href="javascript:void(0)" class="has-arrow">
                             <i class="fa-solid fa-wallet"></i> <span>Referral Earned</span>
                         </a>
                         <ul class="treeview-menu">
@@ -231,22 +239,22 @@ $settings_logo = $this->db->query("SELECT * From settings ")->row();
                         </ul>
                     </li>
 
-                    <li><a href="<?php echo base_url(); ?>admin/payment_request"><i class="fa-solid fa-money-bill"></i> Payment Request</a></li>
-                    <li class="d-none"> <a class="has-arrow " href="#" aria-expanded="false"><i class="fa-solid fa-coins"></i><span class="hide-menu">Incentive Management</span></a>
+                    <li><a href="<?php echo base_url(); ?>admin/payment_request"><i class="fa-solid fa-money-bill"></i> <span class="hide-menu">Payment Request</span></a></li>
+                    <li class="d-none"> <a class="has-arrow " href="javascript:void(0)" aria-expanded="false"><i class="fa-solid fa-coins"></i><span class="hide-menu">Incentive Management</span></a>
                         <ul aria-expanded="false" class="collapse">
                             <li><a href="<?php echo base_url(); ?>admin/incent_list"><i class="fa-solid fa-money-bills"></i> Incentive</a></li>
                             <li><a href="<?php echo base_url(); ?>admin/view_incetive_eligible"><i class="ti ti-new-window"></i>Eligible </a></li>
                             <li><a href="<?php echo base_url(); ?>admin/view_incetive_pending"><i class="mdi mdi-lan-pending"></i>Pending</a></li>
                         </ul>
                     </li>
-                    <li class="d-none"> <a class="has-arrow " href="#" aria-expanded="false"><i class="fa-solid fa-money-bill-transfer"></i><span class="hide-menu">joining Incentive Management</span></a>
+                    <li class="d-none"> <a class="has-arrow " href="javascript:void(0)" aria-expanded="false"><i class="fa-solid fa-money-bill-transfer"></i><span class="hide-menu">joining Incentive Management</span></a>
                         <ul aria-expanded="false" class="collapse">
                             <li><a href="<?php echo base_url(); ?>admin/joining_incentive"><i class="mdi mdi-source-commit"></i>joining Incentive</a></li>
                             <li><a href="<?php echo base_url(); ?>admin/view_incetive_eligible_joi"><i class="fa-solid fa-check-double"></i>Eligible </a></li>
                             <li><a href="<?php echo base_url(); ?>admin/view_incetive_pending_joi"><i class="fa-solid fa-square-pen"></i>Pending</a></li>
                         </ul>
                     </li>
-                    <li class="d-none"> <a class="has-arrow " href="#" aria-expanded="false"><i class="fa-solid fa-money-bill-wave"></i><span class="hide-menu">joining Incentive User</span></a>
+                    <li class="d-none"> <a class="has-arrow " href="javascript:void(0)" aria-expanded="false"><i class="fa-solid fa-money-bill-wave"></i><span class="hide-menu">joining Incentive User</span></a>
                         <ul aria-expanded="false" class="collapse">
                             <li><a href="<?php echo base_url(); ?>admin/joining_incentive_user"><i class="fa-solid fa-users-gear"></i> joining User</a></li>
                         </ul>
@@ -254,20 +262,20 @@ $settings_logo = $this->db->query("SELECT * From settings ")->row();
                     <?php }
                             if (in_array('61', $page_name)) { ?>
                     <li> <a class="" href="<?php echo base_url(); ?>admin/user_transaction_history" aria-expanded="false"><i class="fa-solid fa-clock-rotate-left"></i>
-                            Transaction History</a>
+                            <span class="hide-menu">Transaction History</span></a>
                     </li>
                     <?php }
                             if (in_array('49', $page_name)) { ?>
-                    <li><a href="<?php echo base_url(); ?>admin/support_message"><i class="fa-solid fa-message"></i>Chat Support</a></li>
-                    <li><a href="<?php echo base_url(); ?>admin/sos_alerts"><i class="fas fa-life-ring"></i>SOS Alerts</a></li>
-                    <li class=""> <a class="has-arrow " href="#" aria-expanded="false"><i class="fa-solid fa-square-poll-horizontal"></i><span class="hide-menu">Notifications</span></a>
+                    <li><a href="<?php echo base_url(); ?>admin/support_message"><i class="fa-solid fa-message"></i><span class="hide-menu">Chat Support</span></a></li>
+                    <li><a href="<?php echo base_url(); ?>admin/sos_alerts"><i class="fas fa-life-ring"></i><span class="hide-menu">SOS Alerts</span></a></li>
+                    <li class=""> <a class="has-arrow " href="javascript:void(0)" aria-expanded="false"><i class="fa-solid fa-square-poll-horizontal"></i><span class="hide-menu">Notifications</span></a>
                         <ul aria-expanded="false" class="collapse">
                             <li><a href="<?php echo base_url(); ?>admin/notification"><i class="fa-solid fa-bell"></i> Notification</a></li>
                         </ul>
                     </li>
                     <?php }
                             if (in_array('32', $page_name) || in_array('2', $page_name)) { ?>
-                    <li class=""> <a class="has-arrow " href="#" aria-expanded="false"><i class="mdi mdi-chart-bubble"></i><span class="hide-menu">Promotion Management</span></a>
+                    <li class=""> <a class="has-arrow " href="javascript:void(0)" aria-expanded="false"><i class="mdi mdi-chart-bubble"></i><span class="hide-menu">Promotion Management</span></a>
                         <ul aria-expanded="false" class="collapse">
                             <?php if (in_array('32', $page_name)) {  ?>
                                 <li><a href="<?php echo base_url(); ?>admin/promocode"><i class="fa-solid fa-square-plus"></i> Add Promo Code</a></li>
@@ -279,18 +287,18 @@ $settings_logo = $this->db->query("SELECT * From settings ")->row();
                     </li>
                     <?php }
                             if (in_array('33', $page_name)) { ?>
-                    <li> <a class="has-arrow " href="#" aria-expanded="false"><i class="fa-solid fa-paste"></i><span class="hide-menu">Pages</span></a>
+                    <li> <a class="has-arrow " href="javascript:void(0)" aria-expanded="false"><i class="fa-solid fa-paste"></i><span class="hide-menu">Pages</span></a>
                         <ul aria-expanded="false" class="collapse">
-                            <li><a href="<?php echo base_url(); ?>admin/faq"><i class="fa-solid fa-arrow-down-up-across-line"></i> Faq</a></li>
+                            <li><a href="<?php echo base_url(); ?>admin/faq"><i class="fa-solid fa-arrow-down-up-across-line"></i> FAQ</a></li>
                             <li><a href="<?php echo base_url(); ?>admin/cancel_reason"><i class="fa-solid fa-arrow-down-up-across-line"></i>Booking Cancel Reasons</a></li>
-                            <li><a href="<?php echo base_url(); ?>admin/edit_rules?idp=1"><i class="fa-solid fa-pen-ruler"></i> Rules Regulatation</a></li>
+                            <li><a href="<?php echo base_url(); ?>admin/edit_rules?idp=1"><i class="fa-solid fa-pen-ruler"></i> Rules &amp; Regulations</a></li>
                             <li><a href="<?php echo base_url(); ?>admin/edit_privacy_policy?idp=1"><i class="fa-solid fa-lock"></i> Privacy Policy</a></li>
                             <li><a href="<?php echo base_url(); ?>admin/terms_and_conditions?idp=1"><i class="fa-solid fa-lock"></i>Terms and Conditions</a></li>
                         </ul>
                     </li>
                     <?php }
                             if (in_array('67', $page_name) || in_array('66', $page_name)) { ?>
-                    <li> <a class="has-arrow " href="#" aria-expanded="false"><i class="fa-solid fa-car-side"></i><span class="hide-menu">Vehicle Management</span></a>
+                    <li> <a class="has-arrow " href="javascript:void(0)" aria-expanded="false"><i class="fa-solid fa-car-side"></i><span class="hide-menu">Vehicle Management</span></a>
                         <ul aria-expanded="false" class="collapse">
                             <?php if (in_array('66', $page_name)) { ?>
                                 <li><a href="<?php echo base_url(); ?>admin/add_trip_type"><i class="mdi mdi-car"></i>Trip Type</a></li>
@@ -308,16 +316,16 @@ $settings_logo = $this->db->query("SELECT * From settings ")->row();
                     <?php }
                             if (in_array('61', $page_name)) { ?>
                     <li> <a class="" href="<?php echo base_url(); ?>admin/review_rating" aria-expanded="false"><i class="fa-solid fa-star-half-stroke"></i>
-                            Review Rating</a>
+                            <span class="hide-menu">Review Rating</span></a>
                     </li>
                     <li> <a href="<?php echo base_url(); ?>admin/city" aria-expanded="false"><i class="fa-solid fa-city"></i>
-                            City</a>
+                            <span class="hide-menu">City</span></a>
                     </li>
                     <li><a href="<?php echo base_url(); ?>admin/add_settings"><i class="fa-solid fa-gear"></i><span>Settings</span></a>
                     </li>
                     <?php }
                             if (in_array('28', $page_name) || in_array('27', $page_name) || in_array('29', $page_name) || in_array('30', $page_name)) { ?>
-                        <!-- <li> <a class="has-arrow " href="#" aria-expanded="false"><i class="mdi mdi-book-multiple"></i><span class="hide-menu">Taxi Details</span></a>
+                        <!-- <li> <a class="has-arrow " href="javascript:void(0)" aria-expanded="false"><i class="mdi mdi-book-multiple"></i><span class="hide-menu">Taxi Details</span></a>
                             <ul aria-expanded="false" class="collapse">
 								<?php if (in_array('28', $page_name)) { ?>
 							   <li><a href="<?php echo base_url(); ?>admin/taxi_view"><i class="mdi mdi-access-point"></i> Point To Point Transfer</a></li>
@@ -341,7 +349,7 @@ $settings_logo = $this->db->query("SELECT * From settings ")->row();
                 <?php  }
                             if (in_array('9', $page_name) || in_array('1', $page_name)) {  ?>
 
-                    <!-- <li> <a class="has-arrow " href="#" aria-expanded="false"><i class="fa fa-user"></i><span class="hide-menu">User Management</span></a>
+                    <!-- <li> <a class="has-arrow " href="javascript:void(0)" aria-expanded="false"><i class="fa fa-user"></i><span class="hide-menu">User Management</span></a>
                             <ul aria-expanded="false" class="collapse">
                                 <?php if (in_array('9', $page_name)) {  ?>
 								<li><a href="<?php echo base_url(); ?>admin/userlist"><i class="ti ti-user"></i> Manage User</a></li>
@@ -355,7 +363,7 @@ $settings_logo = $this->db->query("SELECT * From settings ")->row();
                         </li> -->
                 <?php }
                             if (in_array('4', $page_name)) { ?>
-                    <!-- <li> <a class="has-arrow " href="#" aria-expanded="false"><i class="fa-solid fa-money-bill-1"></i><span class="hide-menu">Fare Management</span></a>
+                    <!-- <li> <a class="has-arrow " href="javascript:void(0)" aria-expanded="false"><i class="fa-solid fa-money-bill-1"></i><span class="hide-menu">Fare Management</span></a>
                                 <ul aria-expanded="false" class="collapse">
                                     <li><a href="<?php echo base_url(); ?>admin/add_taxi"><i class="fa-solid fa-arrows-to-dot"></i> Point To Point</a></li>
                                     <li><a href="<?php echo base_url('admin/schedule'); ?>"><i class="fa-solid fa-clock"></i> Schedule</a></li>
@@ -382,7 +390,7 @@ $settings_logo = $this->db->query("SELECT * From settings ")->row();
                 <?php  } ?>
 
 
-                <!-- <li> <a class="has-arrow " href="#" aria-expanded="false"><i class="mdi mdi-brush"></i><span class="hide-menu">Support Message</span></a>
+                <!-- <li> <a class="has-arrow " href="javascript:void(0)" aria-expanded="false"><i class="mdi mdi-brush"></i><span class="hide-menu">Support Message</span></a>
                             <ul aria-expanded="false" class="collapse">
                                <li><a href="<?php echo base_url(); ?>admin/support_message"><i class="ti ti-support"></i> List Support Message</a></li>
                              
@@ -402,9 +410,10 @@ $settings_logo = $this->db->query("SELECT * From settings ")->row();
             .taxicount {
                 background: #ffffff;
                 color: #f33f22;
-                width: 20px !important;
+                min-width: 20px !important;
                 height: 20px !important;
-                border-radius: 50%;
+                padding: 0 5px;
+                border-radius: 10px;
                 display: flex;
                 justify-content: center;
                 position: absolute;
@@ -450,4 +459,34 @@ $settings_logo = $this->db->query("SELECT * From settings ")->row();
                 height: 25px;
                 line-height: 20px;
             }
+
+            /* Collapsed sidebar: stay on screen and scroll on its own */
+            @media (min-width: 768px) {
+                .mini-sidebar.fix-sidebar .left-sidebar {
+                    position: fixed;
+                }
+
+                /* fixed, so the sidebar's scroll area does not clip the submenu */
+                .mini-sidebar .sidebar-nav #sidebarnav>li>ul {
+                    position: fixed;
+                    top: 60px;
+                    max-height: calc(100vh - 60px);
+                    background: #2a2a2a;
+                }
+
+                .mini-sidebar .sidebar-nav #sidebarnav>li>ul>li {
+                    width: 100%;
+                }
+            }
         </style>
+        <script>
+            // Collapsed sidebar: open each submenu next to its icon, kept inside the window
+            document.querySelectorAll('#sidebarnav > li').forEach(function(item) {
+                item.addEventListener('mouseenter', function() {
+                    var submenu = item.querySelector(':scope > ul');
+                    if (!submenu || !document.body.classList.contains('mini-sidebar')) return;
+                    var lowestTop = window.innerHeight - submenu.offsetHeight;
+                    submenu.style.top = Math.max(60, Math.min(item.getBoundingClientRect().top, lowestTop)) + 'px';
+                });
+            });
+        </script>

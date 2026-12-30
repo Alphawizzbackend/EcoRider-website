@@ -35,6 +35,8 @@ $scriptDir = isset($_SERVER['SCRIPT_NAME']) ? str_replace('\\', '/', dirname($_S
 if ($scriptDir === '/' || $scriptDir === '.' || $scriptDir === '\\') {
     $scriptDir = '';
 }
+// Uploaded files live in the site root (../upload), not under /api/.
+$scriptDir = preg_replace('#/api$#', '', rtrim($scriptDir, '/'));
 $config['base_url'] = $scheme . '://' . $host . rtrim($scriptDir, '/') . '/';
 
 /*
@@ -392,7 +394,10 @@ $config['encryption_key'] = '';
 $config['sess_driver'] = 'files';
 $config['sess_cookie_name'] = 'ci_session';
 $config['sess_expiration'] = 7200;
-$config['sess_save_path'] = 'False';
+// Use the php.ini session folder (last part of "N;MODE;/path"), else the system temp folder.
+$sessPath = (string) ini_get('session.save_path');
+$sessPath = (strrpos($sessPath, ';') !== false) ? substr($sessPath, strrpos($sessPath, ';') + 1) : $sessPath;
+$config['sess_save_path'] = ($sessPath !== '' && @is_dir($sessPath) && @is_writable($sessPath)) ? $sessPath : sys_get_temp_dir();
 $config['sess_match_ip'] = FALSE;
 $config['sess_time_to_update'] = 300;
 $config['sess_regenerate_destroy'] = FALSE;
@@ -534,5 +539,5 @@ $config['rewrite_short_tags'] = FALSE;
 */
 $config['proxy_ips'] = '';
 
-$config['android_server_key'] = 'YOUR_FCM_SERVER_KEY';
+$config['android_server_key'] = (string) getenv('ANDROID_SERVER_KEY');
 

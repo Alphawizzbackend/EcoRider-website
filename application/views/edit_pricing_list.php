@@ -233,15 +233,15 @@ else{
                                                     $idField = 'id';
                                                     $urls = base_url('admin/updateStatus1');
 
-                                                    if ($car_dtls->status == '1') {
+                                                    if (isset($car_dtls->status) && $car_dtls->status == '1') {
                                                         $succ_msg = "Deactivated";
                                                     ?>
-                                                        <a class="btn btn-primary waves-effect" href="javascript:void(0);" onclick="sweetalert('<?= $car_dtls->id ?>','<?= $car_dtls->status ?>','<?= $urls ?>', '<?= $table ?>',' <?= $field ?>', '<?= $succ_msg ?>', '<?= $idField ?>');" title="Active">Active</a>
+                                                        <a class="btn btn-primary waves-effect" href="javascript:void(0);" onclick="sweetalert('<?= $car_dtls->id ?>','<?= isset($car_dtls->status) ? $car_dtls->status : '' ?>','<?= $urls ?>', '<?= $table ?>',' <?= $field ?>', '<?= $succ_msg ?>', '<?= $idField ?>');" title="Active">Active</a>
                                                     <?php   } else {
                                                         $succ_msg = 'Activated';
                                                     ?>
 
-                                                        <a class="btn btn-danger waves-effect" href="javascript:void(0);" onclick="sweetalert('<?= $car_dtls->id ?>','<?= $car_dtls->status ?>','<?= $urls ?>', '<?= $table ?>',' <?= $field ?>', '<?= $succ_msg ?>', '<?= $idField ?>');" title="Deactive">Deactive</a>
+                                                        <a class="btn btn-danger waves-effect" href="javascript:void(0);" onclick="sweetalert('<?= $car_dtls->id ?>','<?= isset($car_dtls->status) ? $car_dtls->status : '' ?>','<?= $urls ?>', '<?= $table ?>',' <?= $field ?>', '<?= $succ_msg ?>', '<?= $idField ?>');" title="Deactive">Deactive</a>
                                                     <?php   }
                                                     ?>
                                                 </td> -->
@@ -573,7 +573,6 @@ window.test12 = function(e) {
 </style>
 
 
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script>
     $(document).ready(function() {
         $('.showForm').click(function() {

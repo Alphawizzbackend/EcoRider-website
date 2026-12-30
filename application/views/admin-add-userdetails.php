@@ -10,7 +10,7 @@
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
                 <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                <li class="breadcrumb-item">UM</li>
+                <li class="breadcrumb-item">User Management</li>
                 <li class="breadcrumb-item active">Add New</li>
             </ol>
         </div>

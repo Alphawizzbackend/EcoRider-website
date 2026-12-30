@@ -46,15 +46,16 @@ class Sos extends REST_Controller
             $result = $this->Sos_model->trigger_sos($user_id, $user_type, $trip_id, $location_data);
 
             return $this->response([
-                'status'    => 'success',
-                'message'   => 'SOS alert has been sent to your emergency contacts.',
+                'status'    => $result['sent'] ? 'success' : 'error',
+                'message'   => $result['message'],
                 'alert_id'  => $result['log_id'] ?? null,
                 'user_type' => $result['user_type'] ?? $user_type
             ], REST_Controller::HTTP_OK);
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
+            error_log('[SOS] '.$e->getMessage());
             return $this->response([
                 'status'  => 'error',
-                'message' => 'Failed to trigger SOS: ' . $e->getMessage()
+                'message' => 'SOS alert could NOT be sent. Call your local emergency number now.'
             ], REST_Controller::HTTP_INTERNAL_SERVER_ERROR);
         }
     }

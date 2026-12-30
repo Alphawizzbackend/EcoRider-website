@@ -50,8 +50,8 @@
         </div>
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/sos">SOS Alerts</a></li>
-                <li class="breadcrumb-item active">SOS</li>
+                <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
+                <li class="breadcrumb-item active">SOS Alerts</li>
             </ol>
         </div>
     </div>
@@ -161,6 +161,48 @@
             </div>
         </div>
         <div class="container-fluid">
+<div class="card">
+<div class="card-body">
+<h4 class="card-title">All SOS Alerts</h4>
+<?php $this->load->view('partials/list_filter', array('list' => $list)); ?>
+<div class="table-responsive">
+<table id="sosList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
+<thead>
+<tr>
+<th>ID</th>
+<th>Raised By</th>
+<th>Name</th>
+<th>Phone</th>
+<th>Booking</th>
+<th>Location</th>
+<th>Time</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<?php foreach ($list['rows'] as $row1) { ?>
+<tr>
+<td class="center"><?= Admin_list::e($row1['id']) ?></td>
+<td class="center"><?= Admin_list::e(ucfirst((string) $row1['user_type'])) ?></td>
+<td class="center"><?= Admin_list::e($row1['user_name'] ?? 'Deleted account') ?></td>
+<td class="center"><?= Admin_list::e($row1['user_phone'] ?? '-') ?></td>
+<td class="center"><?= Admin_list::e($row1['trip_id'] ?: '-') ?></td>
+<td class="center"><?php if ($row1['latitude'] !== null && $row1['longitude'] !== null) { ?><a href="https://www.google.com/maps?q=<?= (float) $row1['latitude'] ?>,<?= (float) $row1['longitude'] ?>" target="_blank" rel="noopener"><?= Admin_list::e($row1['location_address'] ?: 'Open map') ?></a><?php } else { ?>No location sent<?php } ?></td>
+<td class="center"><?= date('d-m-Y H:i', strtotime($row1['triggered_at'])) ?></td>
+<td class="center"><?= Admin_list::e(ucfirst((string) $row1['status'])) ?></td>
+</tr>
+<?php }
+if (!$list['rows']) { ?>
+<tr><td colspan="8" class="text-center">No records match.</td></tr>
+<?php } ?>
+</tbody>
+</table>
+</div>
+<?php $this->load->view('partials/list_pager', array('list' => $list)); ?>
+</div>
+</div>
+</div>
+<div class="container-fluid">
             <div class="row">
                 <div class="col-md-12">
                     <div class="card">
@@ -210,6 +252,7 @@
                             <!-- List -->
                             <h5 class="mt-4">Existing Emergency Numbers</h5>
 
+                            <div class="table-responsive">
                             <table class="table table-bordered">
                                 <thead>
                                     <tr>
@@ -235,6 +278,7 @@
                                     <?php endforeach; ?>
                                 </tbody>
                             </table>
+                            </div>
 
 
 
@@ -420,6 +464,7 @@
                     scaledSize: new google.maps.Size(40, 40),
                     anchor: new google.maps.Point(20, 40)
                 },
+                alertId: alert.id,
                 animation: google.maps.Animation.BOUNCE
             });
 

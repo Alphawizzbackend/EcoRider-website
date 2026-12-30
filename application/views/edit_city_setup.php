@@ -144,7 +144,7 @@
                             <!-- -->
 
                             <?php 
-                                $id    = $this->uri->segment(3);
+                                $id    = (int) $this->uri->segment(3);
                                 $query = $this->db->query("SELECT * FROM  city_setup WHERE  id ='$id'");
 
                                 $row = $query->row('city_setup'); 

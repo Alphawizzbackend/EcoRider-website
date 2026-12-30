@@ -7,7 +7,7 @@
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
                 <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                <li class="breadcrumb-item">DM</li>
+                <li class="breadcrumb-item">Driver Management</li>
                 <li class="breadcrumb-item active">View All</li>
             </ol>
         </div>
@@ -40,76 +40,57 @@
                 </div>
                 <div class="card">
                     <div class="card-body">
-                        <div class="table-responsive m-t-40">
-                            <table id="example235" class="display nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
-                                <thead>
-                                    <tr>
-                                        <th>Sr.no</th>
-                                        <th>Driver Name</th>
-                                        <th>Phone</th>
-                                        <th>Email Address</th>
-                                        <!-- <th>vehicle Type</th> -->
-                                        <!-- <th>Model No</th> -->
-                                        <!-- <th>vehicle No</th> -->
-                                        <!-- <th>Refferal Code</th> -->
-                                        <th>Wallet Balance</th>
-                                        <th>Status</th>
-                                        <th>Action</th>
-                                    </tr>
-                                </thead>
-                               
-                               <tbody>
-                                <?php if (!empty($driver_details)) { ?>
-                                    <?php $i = 1;
-                                    foreach ($driver_details as $row1) { ?>
-                                        <tr class="odd gradeX" id="tr_<?= $row1['driver_id'] ?>">
-                                            <td class="center"><?= $i; ?></td>
-                                            <td class="center"><?= htmlspecialchars($row1['user_name']); ?></td>
-                                            <td class="center"><?= htmlspecialchars($row1['phone']); ?></td>
-                                            <td class="center"><?= htmlspecialchars($row1['email']); ?></td>
-                                            <td class="center"><?= htmlspecialchars($row1['wallet_amount']); ?></td>
-                                            <td class="center">
-                                                <?php
-                                                $table = 'driver_details';
-                                                $field = 'is_active';
-                                                $idField = 'id';
-                                                $urls = base_url('admin/updateStatus2');
-                                                $succ_msg = ($row1['is_active'] == '1') ? "Activated" : "Deactivated";
-                                                ?>
-                                                <?php if ($row1['is_active'] == '1') { ?>
-                                                    <a class="btn btn-primary waves-effect" href="javascript:void(0);"
-                                                    onclick="sweetalert('<?= $row1['driver_id'] ?>','<?= $row1['is_active'] ?>','<?= $urls ?>','<?= $table ?>','<?= $field ?>','<?= $succ_msg ?>','<?= $idField ?>')"
-                                                    title="Active">Active</a>
-                                                <?php } else { ?>
-                                                    <a class="btn btn-danger waves-effect" href="javascript:void(0);"
-                                                    onclick="sweetalert('<?= $row1['driver_id'] ?>','<?= $row1['is_active'] ?>','<?= $urls ?>','<?= $table ?>','<?= $field ?>','<?= $succ_msg ?>','<?= $idField ?>')"
-                                                    title="Deactive">Deactive</a>
-                                                <?php } ?>
-                                                <button type="button" class="btn btn-primary" data-toggle="modal"
-                                                        data-target="#exampleModal" data-id="<?= $row1['driver_id'] ?>" id="comment2">Reject Profile
-                                                </button>
-                                            </td>
-                                            <td class="center">
-                                                <a class="btn" title="View Details" href="<?php echo base_url(); ?>admin/view_message?iddriver=<?php echo $row1['driver_id']; ?>"><i class="fa fa-bell"></i></a>
-                                                <a class="btn" title="View booking" href="<?php echo base_url(); ?>admin/view_driver_id_booking?iddriver=<?php echo $row1['driver_id']; ?>"><i class="fa-solid fa-calendar-days"></i></a>
-                                                <a class="btn" title="View Details" href="<?php echo base_url(); ?>admin/documents?iddriver=<?php echo $row1['driver_id']; ?>"><i class="fa-solid fa-circle-info"></i></a>
-                                                <a title="Update" href="<?php echo base_url(); ?>admin/edit_driver?iddriver=<?php echo $row1['driver_id']; ?>"> <i class="fa fa-pencil-square-o"></i></a>&nbsp;&nbsp;
-                                                <a href="<?php echo base_url(); ?>admin/delete_driver/<?php echo $row1['driver_id']; ?>" title="Delete" onclick="return confirm('Are you sure delete?')"><i class="fa fa-trash-o"></i></a>
-                                                <?php if ($row1['user_status'] == 'Inactive') { ?><a class="assess" title="<?php echo $row1['driver_id']; ?>" href="#"><i class="fa fa-check-square-o"></i></a><?php } ?>
-                                            </td>
-                                        </tr>
-                                    <?php $i++;
-                                    } ?>
-                                <?php } else { ?>
-                                    <tr class="odd gradeX">
-                                        <td class="center" colspan="13">
-                                            <center>No data available.</center>
-                                        </td>
-                                    </tr>
-                                <?php } ?>
-                            </tbody>
+                        <div><?php $this->load->view('partials/list_filter', array('list' => $list)); ?>
+<div class="table-responsive">
+<table id="driverList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
+<thead>
+<tr>
+<th>ID</th>
+<th>Driver Name</th>
+<th>Phone</th>
+<th>Email Address</th>
+<th>City</th>
+<th>Referral Code</th>
+<th>Wallet Balance</th>
+<th>Availability</th>
+<th>Status</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<?php foreach ($list['rows'] as $row1) { ?>
+<tr id="tr_<?= (int) $row1['driver_id'] ?>">
+<td class="center"><?= Admin_list::e($row1['driver_id']) ?></td>
+<td class="center"><?= Admin_list::e($row1['user_name']) ?><?php if ($row1['is_verified'] != 1) { ?> <span class="label label-warning">Unverified</span><?php } ?></td>
+<td class="center"><?= Admin_list::e($row1['phone']) ?></td>
+<td class="center"><?= Admin_list::e($row1['email']) ?></td>
+<td class="center"><?= Admin_list::e($row1['city'] ?? '-') ?></td>
+<td class="center"><?= Admin_list::e($row1['referral_code']) ?></td>
+<td class="center">₹<?= number_format((float) $row1['wallet_amount'], 2) ?></td>
+<td class="center"><?= Admin_list::e($row1['online_label']) ?></td>
+<td class="center">
+<a class="<?= $row1['is_active'] == '1' ? 'activeBtn' : 'deactiveBtn' ?>" href="javascript:void(0);" title="<?= $row1['is_active'] == '1' ? 'Active' : 'Deactive' ?>"
+    onclick="sweetalert('<?= (int) $row1['driver_id'] ?>', '<?= (int) $row1['is_active'] ?>', '<?= base_url('admin/updateStatus2') ?>', 'driver_details', 'is_active', '<?= $row1['is_active'] == '1' ? 'Activated' : 'Deactivated' ?>', 'id')"><?= $row1['is_active'] == '1' ? 'Active' : 'Deactive' ?></a>
+<button type="button" class="rejectBtn" data-toggle="modal" data-target="#exampleModal" data-id="<?= (int) $row1['driver_id'] ?>" id="comment2">Reject Profile</button>
+</td>
+<td class="center">
+<a class="btn" title="View Notification" href="<?= base_url() ?>admin/view_message?iddriver=<?= (int) $row1['driver_id'] ?>"><i class="fa fa-bell"></i></a>
+<a class="btn" title="View booking" href="<?= base_url() ?>admin/view_driver_id_booking?iddriver=<?= (int) $row1['driver_id'] ?>"><i class="fa-solid fa-calendar-days"></i></a>
+<a class="btn" title="View Details" href="<?= base_url() ?>admin/documents?iddriver=<?= (int) $row1['driver_id'] ?>"><i class="fa-solid fa-circle-info"></i></a>
+<a title="Update" href="<?= base_url() ?>admin/edit_driver?iddriver=<?= (int) $row1['driver_id'] ?>"><i class="fa fa-pencil-square-o"></i></a>&nbsp;&nbsp;
+<a href="<?= base_url() ?>admin/delete_driver/<?= (int) $row1['driver_id'] ?>" title="Delete" onclick="return confirm('Are you sure delete?')"><i class="fa fa-trash-o "></i></a>
+<?php if ($row1['user_status'] == 'Inactive') { ?><a class="assess" title="<?= (int) $row1['driver_id'] ?>" href="#"><i class="fa fa-check-square-o"></i></a><?php } ?>
+</td>
+</tr>
+<?php }
+if (!$list['rows']) { ?>
+<tr><td colspan="10" class="text-center">No records match.</td></tr>
+<?php } ?>
+</tbody>
+</table>
+</div>
+<?php $this->load->view('partials/list_pager', array('list' => $list)); ?>
 
-                            </table>
                         </div>
                     </div>
                 </div>
@@ -148,7 +129,7 @@
 
     <script>
         $(function() {
-            $(document).on('click', "#example23 .assess", function() {
+            $(document).on('click', "#driverList .assess", function() {
                 var r = confirm("Are you sure want to Approval");
                 if (r == true) {
                     var th = $(this);
@@ -172,7 +153,7 @@
                 }
             });
 
-            $(document).on('click', "#example23 .delete", function() {
+            $(document).on('click', "#driverList .delete", function() {
                 var r = confirm("Are you sure want to delete the driver details ");
                 if (r == true) {
                     var th = $(this);

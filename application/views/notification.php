@@ -99,7 +99,7 @@
         <?php if (($this->session->flashdata('item'))) {
             $message = $this->session->flashdata('item'); ?>
             <div id="flash-alert" class="alert alert-success alert-dismissible fade show" role="alert" style="margin-bottom:15px;">
-                <?php echo htmlspecialchars($message['message']); ?>
+                <?php echo strip_tags($message['message'], '<br>'); ?>
                 <button type="button" id="flash-close" class="close" style="float:right;font-size:1.4rem;font-weight:700;line-height:1;background:none;border:none;cursor:pointer;" aria-label="Close">&times;</button>
             </div>
         <?php } ?>
@@ -180,12 +180,12 @@
                                                     ")->result_array();
 
                                                     foreach ($passengers as $passenger): ?>
-                                                        <div class="user-option" data-user-id="<?php echo $passenger['type'] . '_' . $passenger['id']; ?>" data-type="passenger" data-name="<?php echo $passenger['name']; ?>" data-phone="<?php echo $passenger['phone']; ?>">
+                                                        <div class="user-option" data-user-id="<?php echo $passenger['type'] . '_' . $passenger['id']; ?>" data-type="passenger" data-name="<?php echo htmlspecialchars((string) $passenger['name']); ?>" data-phone="<?php echo htmlspecialchars((string) $passenger['phone']); ?>">
                                                             <div class="form-check">
                                                                 <input type="checkbox" class="form-check-input user-checkbox" name="specific_users[]" value="<?php echo $passenger['type'] . '_' . $passenger['id']; ?>" style="display: none;">
                                                                 <label class="form-check-label w-100">
-                                                                    <strong><?php echo $passenger['name']; ?></strong>
-                                                                    <span class="text-muted">(<?php echo $passenger['phone']; ?>)</span>
+                                                                    <strong><?php echo htmlspecialchars((string) $passenger['name']); ?></strong>
+                                                                    <span class="text-muted">(<?php echo htmlspecialchars((string) $passenger['phone']); ?>)</span>
                                                                     <span class="badge bg-info user-badge">Passenger</span>
                                                                 </label>
                                                             </div>
@@ -208,12 +208,12 @@
                                                     ")->result_array();
 
                                                     foreach ($drivers as $driver): ?>
-                                                        <div class="user-option" data-user-id="<?php echo $driver['type'] . '_' . $driver['id']; ?>" data-type="driver" data-name="<?php echo $driver['name']; ?>" data-phone="<?php echo $driver['phone']; ?>">
+                                                        <div class="user-option" data-user-id="<?php echo $driver['type'] . '_' . $driver['id']; ?>" data-type="driver" data-name="<?php echo htmlspecialchars((string) $driver['name']); ?>" data-phone="<?php echo htmlspecialchars((string) $driver['phone']); ?>">
                                                             <div class="form-check">
                                                                 <input type="checkbox" class="form-check-input user-checkbox" name="specific_users[]" value="<?php echo $driver['type'] . '_' . $driver['id']; ?>" style="display: none;">
                                                                 <label class="form-check-label w-100">
-                                                                    <strong><?php echo $driver['name']; ?></strong>
-                                                                    <span class="text-muted">(<?php echo $driver['phone']; ?>)</span>
+                                                                    <strong><?php echo htmlspecialchars((string) $driver['name']); ?></strong>
+                                                                    <span class="text-muted">(<?php echo htmlspecialchars((string) $driver['phone']); ?>)</span>
                                                                     <span class="badge bg-warning user-badge">Driver</span>
                                                                 </label>
                                                             </div>
@@ -248,84 +248,45 @@
             <div class="col-12">
                 <div class="card">
                     <div class="card-body">
-                        <div class="table-responsive">
-                            <table id="notificationsTable" class="display nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
-                                <thead>
-                                    <tr>
-                                        <th>ID</th>
-                                        <th>Title</th>
-                                        <th>Message</th>
-                                        <th>Sent To</th>
-                                        <th>Recipients</th>
-                                        <th>Sent Date</th>
-                                        <th>Status</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <?php
-                                    $notifications = $this->db->query("SELECT * FROM notification_message ORDER BY id DESC")->result();
-                                    $i = 0;
-                                    if ($notifications) {
-                                        foreach ($notifications as $notification) {
-                                            $i++; ?>
-                                            <tr>
-                                                <td><?php echo $i; ?></td>
-                                                <td><?php echo $notification->title; ?></td>
-                                                <td><?php echo $notification->message; ?></td>
-                                                <td>
-                                                    <?php
-                                                    $sent_to = isset($notification->send_to) ? $notification->send_to : 'all';
-                                                    $badge_class = [
-                                                        'all' => 'bg-primary',
-                                                        'passengers' => 'bg-info',
-                                                        'drivers' => 'bg-warning',
-                                                        'specific' => 'bg-success'
-                                                    ][$sent_to] ?? 'bg-secondary';
-                                                    ?>
-                                                    <span class="badge <?php echo $badge_class; ?>">
-                                                        <?php
-                                                        echo ucfirst($sent_to);
-                                                        ?>
-                                                    </span>
-                                                </td>
-                                                <td>
-                                                    <?php
-                                                    $driver_count = (!empty($notification->driver_id) && $notification->driver_id != '0') ? substr_count($notification->driver_id, ',') + 1 : 0;
-                                                    $user_count = (!empty($notification->user_id) && $notification->user_id != '0') ? substr_count($notification->user_id, ',') + 1 : 0;
+                        <div>
+<?php $this->load->view('partials/list_filter', array('list' => $list)); ?>
+<div class="table-responsive">
+<table id="notificationList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
+<thead>
+<tr>
+<th>ID</th>
+<th>Title</th>
+<th>Message</th>
+<th>Sent To</th>
+<th>Recipients</th>
+<th>Sent Date</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<?php foreach ($list['rows'] as $row1) { ?>
+<tr>
+<td class="center"><?= Admin_list::e($row1['id']) ?></td>
+<td class="center"><?= Admin_list::e($row1['title']) ?></td>
+<td style="white-space: normal; min-width: 240px;"><?= Admin_list::e($row1['message']) ?></td>
+<td class="center"><span class="badge <?= array('all' => 'bg-primary', 'passengers' => 'bg-info', 'drivers' => 'bg-warning', 'specific' => 'bg-success')[$row1['send_to']] ?? 'bg-secondary text-white' ?>"><?= $row1['send_to'] ? Admin_list::e(ucfirst($row1['send_to'])) : 'Automatic' ?></span></td>
+<td class="center">
+<?php if ($row1['drivers']) { ?><span class="badge bg-warning">Drivers: <?= (int) $row1['drivers'] ?></span><?php } ?>
+<?php if ($row1['passengers']) { ?><span class="badge bg-info">Passengers: <?= (int) $row1['passengers'] ?></span><?php } ?>
+<?php if (!$row1['drivers'] && !$row1['passengers']) { ?><span class="badge bg-secondary text-white">No recipients</span><?php } ?>
+</td>
+<td class="center"><?= $row1['added_notify_date'] ? date('M j, Y H:i', strtotime($row1['added_notify_date'])) : 'N/A' ?></td>
+<td class="center"><span class="badge bg-success">Sent</span></td>
+</tr>
+<?php }
+if (!$list['rows']) { ?>
+<tr><td colspan="7" class="text-center">No records match.</td></tr>
+<?php } ?>
+</tbody>
+</table>
+</div>
+<?php $this->load->view('partials/list_pager', array('list' => $list)); ?>
 
-                                                    if ($driver_count > 0 && $user_count > 0) {
-                                                        echo "<span class='badge bg-warning'>Drivers: $driver_count</span> ";
-                                                        echo "<span class='badge bg-info'>Passengers: $user_count</span>";
-                                                    } elseif ($driver_count > 0) {
-                                                        echo "<span class='badge bg-warning'>$driver_count Drivers</span>";
-                                                    } elseif ($user_count > 0) {
-                                                        echo "<span class='badge bg-info'>$user_count Passengers</span>";
-                                                    } else {
-                                                        echo "<span class='badge bg-secondary'>No recipients</span>";
-                                                    }
-                                                    ?>
-                                                </td>
-                                                <td>
-                                                    <?php
-                                                    if (!empty($notification->added_notify_date)) {
-                                                        echo date('M j, Y H:i', strtotime($notification->added_notify_date));
-                                                    } else {
-                                                        echo 'N/A';
-                                                    }
-                                                    ?>
-                                                </td>
-                                                <td>
-                                                    <span class="badge bg-success">Sent</span>
-                                                </td>
-                                            </tr>
-                                        <?php }
-                                    } else { ?>
-                                        <tr>
-                                            <td colspan="7" class="text-center">No notifications sent yet.</td>
-                                        </tr>
-                                    <?php } ?>
-                                </tbody>
-                            </table>
                         </div>
                     </div>
                 </div>
@@ -337,21 +298,6 @@
 <script>
     $(document).ready(function() {
         updateUserCounts();
-
-        $('#notificationsTable').DataTable({
-            dom: 'Bfrtip',
-            "order": [
-                [0, 'asc']
-            ],
-            buttons: [
-
-            ],
-            responsive: true,
-            language: {
-                search: "_INPUT_",
-                searchPlaceholder: "Search records",
-            }
-        });
 
         $('input[name="send_to"]').change(function() {
             if ($(this).val() === 'specific') {

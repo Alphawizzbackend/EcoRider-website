@@ -50,7 +50,7 @@
                                                     <td><?php echo $driver->id; ?></td>
                                                     <td><?php echo htmlspecialchars($driver->user_name); ?></td>
                                                     <td><?php echo htmlspecialchars($driver->phone); ?></td>
-                                                    <td>
+                                                    <td data-order="<?php echo $wallet_balance; ?>">
                                                         <strong style="<?php echo ($wallet_balance < 0) ? 'color: red;' : ''; ?>">
                                                             ₹ <?php echo number_format($wallet_balance, 2); ?>
                                                         </strong>
@@ -82,7 +82,7 @@
     <div class="modal fade" id="rechargeModal" tabindex="-1" role="dialog" aria-labelledby="rechargeModalLabel" aria-hidden="true">
         <div class="modal-dialog" role="document">
             <div class="modal-content">
-                <form method="post" action="<?php echo base_url('admin/driver_wallet_recharge'); ?>">
+                <form method="post" action="<?php echo base_url('admin/driver_wallet_recharge'); ?>" onsubmit="if (this.sent) { return false; } this.sent = true;">
                     <div class="modal-header">
                         <h4 class="modal-title" id="rechargeModalLabel">Recharge Driver Wallet</h4>
                         <button type="button" class="close" data-dismiss="modal" aria-label="Close">
@@ -91,6 +91,7 @@
                     </div>
                     <div class="modal-body">
                         <input type="hidden" name="driver_id" id="driver_id">
+                        <input type="hidden" name="recharge_token" value="<?php echo $recharge_token; ?>">
                         <div class="form-group">
                             <label>Driver Name:</label>
                             <input type="text" class="form-control" id="driver_name" readonly>

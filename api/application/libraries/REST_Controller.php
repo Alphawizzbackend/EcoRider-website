@@ -16,6 +16,14 @@ defined('BASEPATH') OR exit('No direct script access allowed');
  * @version         3.0.0
  */
 abstract class REST_Controller extends CI_Controller {
+    /**
+     * The logged-in customer of this request: ['driver' => account, 'session' => id]. Set by _customer_refusal().
+     */
+    protected $customer_login = NULL;
+
+    // Set when config/driver_auth.php lets this request in, so that the customer lists are not asked
+    private $_endpoint_allowed = FALSE;
+
 
     // Note: Only the widely used HTTP status codes are documented
 
@@ -644,6 +652,35 @@ abstract class REST_Controller extends CI_Controller {
 		    array_unshift($arguments, $object_called);
 	    }
 
+        // Old endpoints that no app uses are switched off, see config/blocked_endpoints.php
+        $this->config->load('blocked_endpoints', FALSE, TRUE);
+        $controller_path = strtolower(trim($this->router->directory, '/').'/'.$this->router->class);
+        $controller_path = ltrim($controller_path, '/');
+        $blocked = (array) $this->config->item('blocked_endpoints');
+        if (isset($blocked[$controller_path]) && in_array(strtolower($controller_method), $blocked[$controller_path], TRUE))
+        {
+            error_log('[BLOCKED_ENDPOINT] '.$controller_path.'/'.strtolower($controller_method));
+            $this->response([
+                    'status' => FALSE,
+                    'message' => 'This service is no longer available. Please update the app.'
+                ], self::HTTP_OK);
+            // response() only stores the reply, so stop here or the endpoint would still run
+            return;
+        }
+
+        // Driver endpoints need the token of a logged-in driver, see config/driver_auth.php
+        $refusal = $this->_driver_refusal($controller_path, strtolower($controller_method));
+        if ($refusal === NULL)
+        {
+            // Customer endpoints need the token of that customer, see config/customer_auth.php
+            $refusal = $this->_customer_refusal($controller_path, strtolower($controller_method), $arguments);
+        }
+        if ($refusal !== NULL)
+        {
+            $this->response($refusal[0], $refusal[1]);
+            return;
+        }
+
         // Do we want to log this method (if allowed by config)?
         $log_method = ! (isset($this->methods[$controller_method]['log']) && $this->methods[$controller_method]['log'] === FALSE);
 
@@ -690,6 +727,7 @@ abstract class REST_Controller extends CI_Controller {
                     $this->config->item('rest_status_field_name') => FALSE,
                     $this->config->item('rest_message_field_name') => $this->lang->line('text_rest_unknown_method')
                 ], self::HTTP_METHOD_NOT_ALLOWED);
+            return; // response() only stores the reply
         }
 
         // Doing key related stuff? Can only do it if they have a key right?
@@ -751,6 +789,168 @@ abstract class REST_Controller extends CI_Controller {
     }
 
     /**
+     * Checks the driver token for this endpoint and puts the driver of the token in the request,
+     * so that no endpoint works with a driver id chosen by the caller.
+     *
+     * @param string $controller_path
+     * @param string $method
+     * @return array|null The answer and its HTTP status, or NULL when the endpoint may run
+     */
+    private function _driver_refusal($controller_path, $method)
+    {
+        $this->config->load('driver_auth', FALSE, TRUE);
+        $endpoints = (array) $this->config->item('driver_endpoints');
+        $driver_only = in_array($controller_path, (array) $this->config->item('driver_only_controllers'), TRUE);
+
+        if (!isset($endpoints[$controller_path][$method]))
+        {
+            if (!$driver_only || !method_exists($this, $method))
+            {
+                return NULL;
+            }
+            error_log('[BLOCKED_ENDPOINT] '.$controller_path.'/'.$method);
+            return [['status' => FALSE, 'message' => 'This service is no longer available. Please update the app.'], self::HTTP_OK];
+        }
+
+        $rule = $endpoints[$controller_path][$method];
+        if ($rule === 'public')
+        {
+            $this->_endpoint_allowed = TRUE;
+            return NULL;
+        }
+        if (isset($rule['when']))
+        {
+            $value = $this->input->post_get($rule['when'][0]);
+            if (!is_string($value) || strtolower(trim($value)) !== $rule['when'][1])
+            {
+                return NULL;
+            }
+        }
+
+        $this->load->model('Driver_auth_model');
+        $login = $this->Driver_auth_model->current_driver();
+        if (isset($login['error']))
+        {
+            return [['status' => FALSE, 'message' => $login['message'], 'auth_error' => $login['error']], self::HTTP_UNAUTHORIZED];
+        }
+        if ($login['state'] !== 'active' && !in_array('rejected', $rule, TRUE))
+        {
+            return [['status' => FALSE, 'message' => 'Your profile was rejected. Please correct it and send it again.', 'auth_error' => $login['state']], self::HTTP_FORBIDDEN];
+        }
+
+        $driver_id = (string) $login['driver']->id;
+        $values = (isset($rule['set']) ? $rule['set'] : []) + ['driver_id' => $driver_id];
+        if (in_array('user_id', $rule, TRUE))
+        {
+            $values['user_id'] = $driver_id;
+        }
+        $this->_set_request_values($values);
+
+        if (isset($rule['booking']) && !$this->Driver_auth_model->may_use_booking($driver_id, $this->input->post('booking_id'), $rule['booking'] === 'open'))
+        {
+            return [['status' => FALSE, 'message' => 'Booking not found'], self::HTTP_OK];
+        }
+        $this->_endpoint_allowed = TRUE;
+        return NULL;
+    }
+
+    private function _set_request_values($values)
+    {
+        foreach ($values as $key => $value)
+        {
+            $_POST[$key] = $_GET[$key] = $_REQUEST[$key] = $value;
+            $this->_post_args[$key] = $this->_get_args[$key] = $this->_query_args[$key] = $this->_args[$key] = $value;
+        }
+    }
+
+    /**
+     * Checks the customer token for this endpoint. An endpoint that is on no list is switched off.
+     *
+     * @param string $controller_path
+     * @param string $method
+     * @param array $arguments The parts of the address after the endpoint
+     * @return array|null The answer and its HTTP status, or NULL when the endpoint may run
+     */
+    private function _customer_refusal($controller_path, $method, $arguments)
+    {
+        if ($this->_endpoint_allowed)
+        {
+            return NULL;
+        }
+        $this->config->load('customer_auth', FALSE, TRUE);
+        $endpoints = (array) $this->config->item('customer_endpoints');
+        if (!isset($endpoints[$controller_path][$method]))
+        {
+            if (!method_exists($this, $method))
+            {
+                return NULL; // _remap() answers that there is no such endpoint
+            }
+            error_log('[BLOCKED_ENDPOINT] '.$controller_path.'/'.$method);
+            return [['status' => FALSE, 'message' => 'This service is no longer available. Please update the app.'], self::HTTP_OK];
+        }
+        $rule = $endpoints[$controller_path][$method];
+        if ($rule === 'public')
+        {
+            return NULL;
+        }
+
+        $this->load->model('Customer_auth_model');
+        if (!$this->Customer_auth_model->ready())
+        {
+            return [['status' => FALSE, 'message' => Driver_auth_model::UNAVAILABLE], self::HTTP_OK];
+        }
+        $login = $this->Customer_auth_model->current_driver();
+        if (isset($login['error']))
+        {
+            return [['status' => FALSE, 'message' => $login['message'], 'auth_error' => $login['error']], self::HTTP_UNAUTHORIZED];
+        }
+
+        $customer_id = (string) $login['driver']->id;
+        foreach ([$_GET, $_POST, (array) $this->_args] as $values)
+        {
+            if (isset($values['user_id']) && $values['user_id'] !== '' && (!is_scalar($values['user_id']) || (string) $values['user_id'] !== $customer_id))
+            {
+                return [['status' => FALSE, 'message' => 'You can only use your own account.'], self::HTTP_FORBIDDEN];
+            }
+        }
+        if (!empty($rule['user_path']) && (string) reset($arguments) !== $customer_id)
+        {
+            return [['status' => FALSE, 'message' => 'You can only use your own account.'], self::HTTP_FORBIDDEN];
+        }
+        $this->_set_request_values(['user_id' => $customer_id] + (isset($rule['set']) ? $rule['set'] : []));
+        $this->customer_login = $login;
+        return NULL;
+    }
+
+    /**
+     * Stored passwords never leave the server. The key stays, so that older apps still find it.
+     *
+     * @param mixed $data
+     * @return mixed
+     */
+    private function _without_passwords($data)
+    {
+        if (!is_array($data) && !($data instanceof stdClass))
+        {
+            return $data;
+        }
+        $is_object = is_object($data);
+        $rows = (array) $data;
+        foreach ($rows as $key => $value)
+        {
+            if (in_array($key, ['password', 'new_password', 'smtp_password', 'sms_password', 'serv_secret_key', 'braintree_private_key', 'authorize_key'], TRUE))
+            {
+                $rows[$key] = $value === NULL ? NULL : '';
+            }
+            elseif (is_array($value) || $value instanceof stdClass)
+            {
+                $rows[$key] = $this->_without_passwords($value);
+            }
+        }
+        return $is_object ? (object) $rows : $rows;
+    }
+
+    /**
      * Takes mixed data and optionally a status code, then creates the response
      *
      * @access public
@@ -761,6 +961,7 @@ abstract class REST_Controller extends CI_Controller {
     public function response($data = NULL, $http_code = NULL)
     {
 		ob_start();
+		$data = $this->_without_passwords($data);
         // If the HTTP status is not NULL, then cast as an integer
         if ($http_code !== NULL)
         {

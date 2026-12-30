@@ -11,7 +11,7 @@
 		<div class="col-md-7 align-self-center">
 			<ol class="breadcrumb">
 				<li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-				<li class="breadcrumb-item">DM</li>
+				<li class="breadcrumb-item">Driver Management</li>
 				<li class="breadcrumb-item active">Add New</li>
 			</ol>
 		</div>
@@ -38,9 +38,9 @@
 			<div class="col-md-12">
 				<div class="card">
 					<div class="card-body">
-						<?php if ($this->session->flashdata('message_name')) { ?>
+						<?php if ($this->session->flashdata('message_name1')) { ?>
 							<div class="alert alert-danger" id="selector">
-								<strong>Danger!</strong><?= $this->session->flashdata('message_name');
+								<strong>Error!</strong> <?= $this->session->flashdata('message_name1');
 														?>
 							</div>
 						<?php } ?>
@@ -102,14 +102,7 @@
 										<input type="date" class="form-control regcom" name="dob" id="datepicker" data-date="" data-date-format="DD/MM/YYYY" value="" required onclick="test1(this);">
 									</div>
 								</div>
-								<div class="col-md-4 d-none">
-									<div class="form-group mb-0">
-										<label>Driver Wallet</label>
-										<span style="color: red;">*</span>
-										<input id="wallet_amount" name="wallet_amount" type="text" class="form-control regcom samples">
-										<input id="wallet_amount" name="reject" type="hidden" class="form-control regcom samples" value='0'>
-									</div>
-								</div>
+								<input name="reject" type="hidden" value='0'>
 
 								<div class="col-md-4">
 									<div class="form-group mb-0">
@@ -323,7 +316,7 @@
 								<div class="col-md-4">
 
 									<div class="form-group mb-0">
-										<label>Aadhar Card Frant Image</label>
+										<label>Aadhar Card Front Image</label>
 										<span style="color: red;">*</span>
 										<input type="file" id="aadhar_card_f" class="form-control regcom" name="aadhar_card_f" id="carno" required>
 									</div>

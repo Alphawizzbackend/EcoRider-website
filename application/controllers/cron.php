@@ -23,6 +23,11 @@ class Cron extends CI_Controller
 	            $driver =  $query->result();
 	            $count = 0;
 	            foreach($driver as $driver1) {
+	                // This address is open, so each driver gets a surge message only once
+	                $sent = array('driver_id' => $driver1->id, 'title' => 'Surge Activate', 'booking_id' => $notification['id'], 'added_notify_date' => date('Y-m-d'));
+	                if ($this->db->where($sent)->count_all_results('notification_message') > 0) {
+	                    continue;
+	                }
 	                $fcm_ids = $driver1->device_id;
 	                $message="Surge Active";
 	                $msg = "Hello $driver1->user_name ! $message ! $location ";
@@ -39,6 +44,8 @@ class Cron extends CI_Controller
 						'title'=>'Surge Activate',
 						'message'=>$message,
 						'driver_id'=>$driver1->id,
+						'booking_id'=>$notification['id'],
+						'added_notify_date'=>date('Y-m-d'),
 					);
 	$this->db->insert('notification_message',$notify_data);
 

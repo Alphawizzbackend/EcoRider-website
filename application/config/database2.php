@@ -3,7 +3,7 @@
 $db["default"] = array("dsn"  => "",
 "hostname" => "localhost", 
 "username" => "taxi_app", //your-username
-"password" => "#350Vmhr", //your-password
+"password" => (string) getenv('ECORIDER_OLD_DB_PASS'), //your-password
 "database" => "taxi_app", // your-database
 "dbdriver" => "mysqli",
 "pconnect" => FALSE,

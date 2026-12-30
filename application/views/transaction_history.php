@@ -34,63 +34,47 @@
             <div class="col-12">
                 <div class="card">
                     <div class="card-body">
-                        <div class="table-responsive m-t-40">
+                        <div><p class="text-muted">A "booking record" is written when a ride is booked. It is not a payment: only "Online payment" (with a gateway ID) and "Cash payment" (ride completed) are payments.</p>
+<?php $this->load->view('partials/list_filter', array('list' => $list)); ?>
+<div class="table-responsive">
+<table id="transactionList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
+<thead>
+<tr>
+<th>Date</th>
+<th>Record Type</th>
+<th>Customer</th>
+<th>Driver</th>
+<th>Booking Id</th>
+<th>Amount</th>
+<th>Method</th>
+<th>Transaction Id</th>
+<th>Status</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<?php foreach ($list['rows'] as $row1) { ?>
+<tr>
+<td class="center"><?= $row1['happened_at'] ? date('d-m-Y H:i', strtotime($row1['happened_at'])) : '-' ?></td>
+<td class="center"><?= Admin_list::e($row1['kind_label']) ?></td>
+<td class="center"><?php if ($row1['customer_id']) { ?><?= Admin_list::e($row1['customer_name'] ?? 'Deleted customer') ?><br><small>ID <?= (int) $row1['customer_id'] ?> <?= Admin_list::e($row1['customer_phone']) ?></small><?php } else { echo '-'; } ?></td>
+<td class="center"><?php if ($row1['driver_id']) { ?><?= Admin_list::e($row1['driver_name'] ?? 'Deleted driver') ?><br><small>ID <?= (int) $row1['driver_id'] ?></small><?php } else { echo '-'; } ?></td>
+<td class="center"><?= Admin_list::e($row1['booking_id'] ?: '-') ?></td>
+<td class="center">₹<?= number_format((float) $row1['amount'], 2) ?></td>
+<td class="center"><?= Admin_list::e($row1['method']) ?></td>
+<td class="center"><?= Admin_list::e($row1['transaction_id'] !== '' ? $row1['transaction_id'] : '-') ?></td>
+<td class="center"><?= Admin_list::e($row1['status']) ?></td>
+<td style="white-space: normal; min-width: 180px;"><?= Admin_list::e($row1['note']) ?></td>
+</tr>
+<?php }
+if (!$list['rows']) { ?>
+<tr><td colspan="10" class="text-center">No records match.</td></tr>
+<?php } ?>
+</tbody>
+</table>
+</div>
+<?php $this->load->view('partials/list_pager', array('list' => $list)); ?>
 
-                            <table id="example23" class="display nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
-                                <thead>
-                                    <tr>
-                                        <th>Id</th>
-
-                                        <th>User Name</th>
-                                        <th>User Phone</th>
-                                        <th>User Email</th>
-                                        <th>Booking Id</th>
-                                        <th>Amount</th>
-                                        <th>Transaction Type</th>
-                                        <th>Transaction Id</th>
-                                        <th>Date</th>
-
-                                    </tr>
-                                </thead>
-                                <tbody>
-
-                                    <?php
-                                    $amount = 0;
-                                    if (!empty($transactions)) {
-                                        $i = 1;
-                                        foreach ($transactions as $row1) {
-                                    ?>
-                                            <tr class="odd gradeX">
-                                                <td class="center"><?php echo $i; ?></td>
-                                                <td class="center"><?php echo htmlspecialchars($row1['user_name']); ?></td>
-                                                <td class="center"><?php echo htmlspecialchars($row1['user_email']); ?></td>
-                                                <td class="center"><?php echo htmlspecialchars($row1['user_phone']); ?></td>
-                                                <td class="center"><?php echo htmlspecialchars($row1['booking_id']); ?></td>
-                                                <td class="center"><?php echo htmlspecialchars($row1['amount']); ?></td>
-                                                <td class="center"><?php echo htmlspecialchars($row1['payment_mode']); ?></td>
-                                               <td class="center">
-  <?php
-    $id = $row1['transaction_id'] ?? '-';
-    echo htmlspecialchars(($id === null || $id === '' || strtolower($id) === 'null') ? '-' : $id);
-  ?>
-</td>
-                                                <td class="center"><?php echo date('d-m-Y', strtotime($row1['created_at'])); 
-                                                                    ?></td>
-                                            </tr>
-                                        <?php
-                                            $i++;
-                                        }
-                                    } else {
-                                        ?>
-                                        <tr class="odd gradeX">
-                                            <td class="center" colspan="8">No data available.</td>
-                                        </tr>
-                                    <?php } ?>
-
-
-
-                                </tbody>
-                            </table>
                         </div>
                     </div>
                 </div>

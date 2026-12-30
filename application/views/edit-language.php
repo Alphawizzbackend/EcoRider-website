@@ -42,7 +42,7 @@
                 </div><!-- /.box-header -->
                 <!-- form start -->
 				  <?php
-								 $id = $_GET['idp'];
+								 $id = (int) $_GET['idp'];
 						  
 		 $query = $this->db->query("SELECT * FROM  language_set WHERE  id ='$id'");
 		 $row = $query->row('language_set');

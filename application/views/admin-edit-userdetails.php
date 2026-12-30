@@ -38,7 +38,7 @@
 		<div class="col-md-7 align-self-center">
 			<ol class="breadcrumb">
 				<li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-				<li class="breadcrumb-item">UM</li>
+				<li class="breadcrumb-item">User Management</li>
 				<li class="breadcrumb-item active">Edit</li>
 			</ol>
 		</div>
@@ -72,7 +72,7 @@
 					<div class="card-body">
 						<!-- -->
 						<?php
-						$id = $_GET['id2'];
+						$id = (int) $_GET['id2'];
 
 						$query = $this->db->query("SELECT * FROM  userdetails WHERE  id ='$id'");
 						$row = $query->row('userdetails');

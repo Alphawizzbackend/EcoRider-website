@@ -102,6 +102,12 @@
         <div style="border: 1px solid #bbb5b5;background: #fff;">
             <div class="row" style="margin: 0px !important;padding-top: 10px;">
 
+                <?php if ($this->session->flashdata('assign_error')): ?>
+                    <div class="col-md-12">
+                        <div class="alert alert-danger"><?= htmlspecialchars($this->session->flashdata('assign_error')) ?></div>
+                    </div>
+                <?php endif; ?>
+
                 <!-- User Details Section -->
                 <div class="col-md-6">
                     <h1 class="title">User Details</h1>
@@ -130,7 +136,7 @@
                         <tbody>
                             <tr>
                                 <td>Name</td>
-                                <td><?php echo !empty($bookingdetails['driver_name']) ? $bookingdetails['driver_name'] : 'Not Assigned'; ?></td>
+                                <td><?php echo !empty($bookingdetails['driver_name']) ? $bookingdetails['driver_name'] : 'Not Assigned'; ?><?php if (!empty($bookingdetails['driver_name']) && $bookingdetails['driver_verified'] != 1): ?> <span class="label label-warning">Unverified</span><?php endif; ?></td>
                             </tr>
                             <tr>
                                 <td>Mobile No.</td>
@@ -239,6 +245,7 @@
                                 <td>Rs. <?php echo number_format($bookingdetails['day_amount'], 2); ?></td>
                             </tr>
 
+                            <?php $admin_commission_amount = 0; ?>
                             <?php if (!empty($bookingdetails['admin_percentage']) && $bookingdetails['admin_percentage']): ?>
 
 
@@ -313,7 +320,7 @@
                                         <?php
                                         $drivers = $this->db->where("is_active", 1)->get('driver_details')->result_array();
                                         foreach ($drivers as $driver) {
-                                            echo '<option value="' . $driver['id'] . '">' . $driver['user_name'] . '</option>';
+                                            echo '<option value="' . $driver['id'] . '">' . $driver['user_name'] . ($driver['is_verified'] == 1 ? '' : ' (Unverified)') . '</option>';
                                         }
                                         ?>
                                     </select>

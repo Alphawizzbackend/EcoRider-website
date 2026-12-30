@@ -9,6 +9,27 @@ require APPPATH . 'libraries/REST_Controller.php';
 class Payment extends REST_Controller
 {
 
+    // Ride rows are joined with the account tables: passwords, login OTPs and the ride OTP must not reach the driver app
+    public function response($data = NULL, $http_code = NULL)
+    {
+        parent::response($this->hide_private_fields($data), $http_code);
+    }
+
+    private function hide_private_fields($data)
+    {
+        if (is_array($data) || is_object($data)) {
+            foreach ($data as $key => &$value) {
+                if (is_array($value) || is_object($value)) {
+                    $value = $this->hide_private_fields($value);
+                } else if (in_array($key, ['password', 'new_password', 'otp', 'booking_otp', 'start_otp'], true)) {
+                    $value = '';
+                }
+            }
+            unset($value);
+        }
+        return $data;
+    }
+
     public function __construct()
     {
 
@@ -23,6 +44,8 @@ class Payment extends REST_Controller
         $this->load->model('Products_Model');
 
         $this->load->model('CategoryModel');
+
+        $this->load->model('ride_rules_model');
     }
 
     public function Billing_old_post()
@@ -2850,7 +2873,8 @@ class Payment extends REST_Controller
     public function get_booking_by_id_post()
     {
 
-        $booking_id = $this->post('booking_id');
+        $booking_id = (int) $this->post('booking_id');
+        $driver_id = (int) $this->post('driver_id');
         if (empty($booking_id)) {
 
             $this->response([
@@ -2900,7 +2924,24 @@ class Payment extends REST_Controller
                     'status' => false,
                     'message' => 'Ride Cancel By YOu',
                 ], REST_Controller::HTTP_OK);
+            } elseif (!empty($data) && in_array($data['accept_reject'], [1, 6]) && $data['assigned_for'] != $driver_id) {
+
+                $this->response([
+                    'status' => false,
+                    'message' => 'Ride already Accepted',
+                ], REST_Controller::HTTP_OK);
+            } elseif (!empty($data) && $data['accept_reject'] == 0 && $this->ride_rules_model->pickup_has_passed($data['pickup_date'], $data['pickup_time'])) {
+
+                $this->response([
+                    'status' => false,
+                    'message' => 'This ride request has expired',
+                ], REST_Controller::HTTP_OK);
             } elseif (!empty($data)) {
+
+                // The customer's contact details are shown only after the driver has accepted
+                if (!in_array($data['accept_reject'], [1, 6])) {
+                    $data = $this->ride_rules_model->hide_customer_contact($data);
+                }
 
 
 
@@ -3112,9 +3153,9 @@ class Payment extends REST_Controller
     public function accept_reject_driver_post()
     {
 
-        $booking_id = $this->post('booking_id');
-        $accept_reject = $this->post('accept_reject');
-        $driver_id = $this->post('driver_id');
+        $booking_id = (int) $this->post('booking_id');
+        $accept_reject = (int) $this->post('accept_reject');
+        $driver_id = (int) $this->post('driver_id');
         if (empty($booking_id)) {
 
             $this->response([
@@ -3142,96 +3183,40 @@ class Payment extends REST_Controller
                 'message' => 'Driver Id Required',
 
             ], REST_Controller::HTTP_OK);
+        } else if ($accept_reject == 3) {
+
+            // Completion (OTP check, commission/GST and wallet entries) is handled in one place only
+            $this->complete_ride_driver_post();
         } else {
 
             date_default_timezone_set("Asia/Calcutta");
 
             $date_added = (date("Y-m-d H:i:s"));
 
-            // $sql = "Select * from bookingdetails where accept_reject=0 or accept_reject=5 and id=$booking_id";
-
-            $sql = "Select * from bookingdetails where accept_reject=0 or accept_reject=5 and id=$booking_id";
+            $sql = "Select * from bookingdetails where (accept_reject=0 or accept_reject=5) and id=$booking_id";
             $query = $this->db->query($sql);
             $data = $query->row();
 
             if (!empty($data)) {
 
-                if ($accept_reject == 3) {
-
-                    $start_date = date('Y-m-d');
-                    $end_date = date('Y-m-d');
-
-                    $sql_accept = $this->db->query(
-                        "UPDATE bookingdetails SET accept_reject='$accept_reject',assigned_for='$driver_id',driver_id='$driver_id',start_time='$start_date',end_time='$end_date',date_added='$date_added' WHERE id = " . $booking_id
-                    );
-
-                    $admin_seller = "Select * from adminlogin where id=1";
-                    $query_bal = $this->db->query($admin_seller);
-                    $admin_bal = $query_bal->row_array();
-
-                    $balance = $admin_bal['balance'];
-
-                    $bool_det = "Select * from bookingdetails where id=$booking_id";
-                    $query_book = $this->db->query($bool_det);
-                    $admin_com = $query_book->row_array();
-
-                    $setting = "Select * from settings ";
-                    $setting_book = $this->db->query($setting);
-                    $setting_com = $setting_book->row_array();
-
-                    // $commision = $setting_com['commision'];
-                    // $amo = $admin_com['paid_amount'] * $commision / 100;
-
-                    $amo = ($admin_com['gst_charge'] + $admin_com['platfarm_charge']) ?? 0;
-
-                    $amo_bal = $amo + $balance;
-
-                    $driverAmount = $admin_com['amount'] - $amo ?? 0;
-
-                    $sql_accept = $this->db->query("UPDATE adminlogin SET balance='$amo_bal' WHERE id = 1");
-
-                    $data = $this->dynamic_model->getdatafromtable('driver_details', array("id" => $driver_id));
-
-                    $driverTotalAmount = $data[0]['wallet_amount'] + $driverAmount;
-
-                    $time = (date("H:i:A"));
-                    $date = date("Y-m-d");
-
-                    $userData = array(
-                        'driver_id' => $driver_id,
-                        'balance' => $driverAmount,
-                        'Note' => "You Have Complete Ride Booking id $booking_id Amount $driverAmount",
-                        'total_balance' => $data[0]['wallet_amount'] + $driverAmount,
-                        'booking_trip' => 1,
-                        'date_added' => $date,
-                        'time' => $time,
-                    );
-
-                    $insert = $this->db->insert("wallet_transaction", $userData);
-
-                    $sql_accept = $this->db->query(
-                        "UPDATE driver_details SET wallet_amount='$driverTotalAmount' WHERE id = " . $driver_id
-                    );
-                }
                 if ($accept_reject == 1) {
 
 
                     date_default_timezone_set("Asia/Calcutta");
                     $date_added = (date("Y-m-d H:i:s"));
-                    $booking_data = $this->dynamic_model->getdatafromtable('bookingdetails', array("id" => $booking_id, "status" => 'Cancelled'));
+                    $problem = $this->ride_rules_model->claim_ride($booking_id, $driver_id);
 
+                    if ($problem !== '') {
 
-                    if (empty($booking_data)) {
+                        $this->response([
+                            'status' => false,
+                            'message' => $problem,
+                        ], REST_Controller::HTTP_OK);
+                    } else {
 
                         $booking_data1 = $this->dynamic_model->getdatafromtable('bookingdetails', array("id" => $booking_id));
 
-                        // $vehicle_id = $this->db->where('vendor_id', $driver_id)->get('vehicles')->row()->id ?? 0;
-                        $vehicle_id = $booking_data1[0]['vehicle_id'] ?? 0;
-
-                        $sql_accept = $this->db->query(
-                            "UPDATE bookingdetails SET accept_reject='$accept_reject',assigned_for='$driver_id',driver_id='$driver_id', vehicle_id='$vehicle_id', date_added='$date_added' WHERE id = " . $booking_id
-                        );
-                        if ($sql_accept) {
+                        if (!empty($booking_data1)) {
                             $data_user = $booking_data1[0]['user_id'];
                             $sql_user = "Select * from userdetails where id=$data_user";
                             $query_user = $this->db->query($sql_user);
@@ -3296,6 +3281,8 @@ class Payment extends REST_Controller
 
                                 'message' => 'Ride Accepted Successfully',
 
+                                'is_verified' => $driver_data->is_verified == 1 ? 1 : 0,
+
                             ], REST_Controller::HTTP_OK);
                         } else {
                             $this->response([
@@ -3306,14 +3293,6 @@ class Payment extends REST_Controller
 
                             ], REST_Controller::HTTP_OK);
                         }
-                    } else {
-                        $this->response([
-
-                            'status' => false,
-
-                            'message' => 'Ride Cancel',
-
-                        ], REST_Controller::HTTP_OK);
                     }
                 } else if ($accept_reject == 2) {
 
@@ -3322,16 +3301,6 @@ class Payment extends REST_Controller
                         'status' => false,
 
                         'message' => 'You Have Reject Ride',
-
-                    ], REST_Controller::HTTP_OK);
-                }
-                if ($accept_reject == 3) {
-
-                    $this->response([
-
-                        'status' => true,
-
-                        'message' => 'You Have Complete Ride',
 
                     ], REST_Controller::HTTP_OK);
                 }
@@ -4717,11 +4686,21 @@ class Payment extends REST_Controller
     //     }
     // }
 
+    // Ride photos are stored in a public folder, so only real image files are accepted
+    private function is_image_upload($tmp_name, $filename)
+    {
+        $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+
+        return in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true)
+            && is_uploaded_file($tmp_name)
+            && @getimagesize($tmp_name) !== false;
+    }
+
     public function complete_ride_driver_post()
     {
-        $booking_id = $this->post('booking_id');
-        $accept_reject = $this->post('accept_reject');
-        $driver_id = $this->post('driver_id');
+        $booking_id = (int) $this->post('booking_id');
+        $accept_reject = (int) $this->post('accept_reject');
+        $driver_id = (int) $this->post('driver_id');
         $otp = $this->post('otp');
         $distance = $this->post('extra_distance') ?? 0;
         $type = $this->post('type');
@@ -4763,6 +4742,14 @@ class Payment extends REST_Controller
             $query_driver = $this->db->query($sql_driver);
             $booking_data = $query_driver->row();
 
+            if (empty($booking_data) || $booking_data->assigned_for != $driver_id) {
+                $this->response([
+                    'status' => false,
+                    'message' => 'Booking Not Found',
+                ], REST_Controller::HTTP_OK);
+                return;
+            }
+
             // $booking_data->vehicle_id;
 
             $carModelId = $booking_data->vehicle_id;
@@ -4770,12 +4757,13 @@ class Payment extends REST_Controller
 
             $car = $this->db->where('id', $carModelId)->get('car_model')->row();
 
-            $city_rates = $this->db->where('id', $city_id)->where('car_model_id', $carModelId)->where('status', '1')->get('city')->row();
+            $this->load->model('fare_model');
+            $city_rates = $this->fare_model->city_rates($booking_data->city_name, $carModelId, $city_id);
 
             if ($city_rates) {
                 $over_time_amount = $city_rates->overtime_rate ?? $settings['over_time_amount'];
             } else {
-                $over_time_amount = $car->per_hour_overtime_charges ? $car->per_hour_overtime_charges : $settings['over_time_amount'];
+                $over_time_amount = !empty($car->per_hour_overtime_charges) ? $car->per_hour_overtime_charges : $settings['over_time_amount'];
             }
 
             $booking_otp = $booking_data->start_otp;
@@ -4787,6 +4775,25 @@ class Payment extends REST_Controller
 
                     'message' => 'OTP invalid',
 
+                ], REST_Controller::HTTP_OK);
+            } else if ($booking_data->status == 'complete') {
+
+                // Repeated request (e.g. after a timeout): the ride is already settled
+                $this->response([
+                    'status' => true,
+                    'message' => 'You Have Complete Ride',
+                ], REST_Controller::HTTP_OK);
+            } else if ($booking_data->status == 'Cancelled') {
+
+                $this->response([
+                    'status' => false,
+                    'message' => 'Ride already cancelled',
+                ], REST_Controller::HTTP_OK);
+            } else if ($booking_data->otp_status != 1) {
+
+                $this->response([
+                    'status' => false,
+                    'message' => 'Please start the ride first',
                 ], REST_Controller::HTTP_OK);
             } else {
 
@@ -4836,7 +4843,7 @@ class Payment extends REST_Controller
 
                         date_default_timezone_set("Asia/Calcutta");
 
-                        $start_time = date('h:i:s');
+                        $start_time = date('H:i:s');
                         // $date_added = date("Y-m-d H:i:s");
 
 
@@ -4867,57 +4874,6 @@ class Payment extends REST_Controller
 
                         // $ride_images_string = !empty($uploaded_images) ? implode(',', $uploaded_images) : '';
 
-                        $uploaded_images = [];
-
-                        if (!empty($_FILES['ride_complete_images']['name'][0])) {
-
-                            $uploads_dir = FCPATH . 'upload/ride_images/';
-
-                            if (!is_dir($uploads_dir)) {
-                                if (!@mkdir($uploads_dir, 0777, true)) {
-                                    error_log("[UPLOAD_ERROR] Failed to create directory: $uploads_dir for booking $booking_id");
-                                    $uploads_dir = null;
-                                }
-                            }
-                            
-                            if ($uploads_dir && !is_writable($uploads_dir)) {
-                                error_log("[UPLOAD_ERROR] Directory is not writable: $uploads_dir for booking $booking_id");
-                                $uploads_dir = null;
-                            }
-
-                            if ($uploads_dir) {
-                                foreach ($_FILES['ride_complete_images']['tmp_name'] as $key => $tmp_name) {
-
-                                    $filename = $_FILES['ride_complete_images']['name'][$key];
-                                    $ext = pathinfo($filename, PATHINFO_EXTENSION);
-
-                                    $new_filename = 'ride_' . $booking_id . '_' . time() . '_' . $key . '.' . $ext;
-                                    $full_path = $uploads_dir . $new_filename;
-
-                                    if (move_uploaded_file($tmp_name, $full_path)) {
-                                        $uploaded_images[] = 'api/upload/ride_images/' . $new_filename;
-                                        error_log("[UPLOAD_SUCCESS] Ride complete image uploaded: $full_path for booking $booking_id");
-                                    } else {
-                                        error_log("[UPLOAD_FAILED] Could not move uploaded file from $tmp_name to $full_path for booking $booking_id");
-                                    }
-                                }
-                            }
-                        } else {
-                            error_log("[UPLOAD_WARNING] No ride complete images provided for booking $booking_id");
-                        }
-
-                        // Only update database if images were successfully uploaded
-                        if (!empty($uploaded_images)) {
-                            $ride_images_string = implode(',', $uploaded_images);
-                            $update_images = $this->db->where('id', $booking_id)
-                                ->update('bookingdetails', ['ride_complete_images' => $ride_images_string]);
-                            error_log("[DB_UPDATE] Updated booking $booking_id with ride complete images: $ride_images_string");
-                        } else {
-                            error_log("[UPLOAD_SKIPPED] No images uploaded for booking $booking_id - database not updated");
-                        }
-
-
-                    
                         $sql_acceptdata = [
                             'payment_status'    => 1,
                             'accept_reject'     => $accept_reject,
@@ -4931,8 +4887,26 @@ class Payment extends REST_Controller
                             'admin_percentage'  => $admin_percentage
                         ];
 
+                        // One transaction for the status change and the wallet entries, so a failed settlement can be retried
+                        $this->db->trans_start();
+
+                        // A ride that was cancelled a moment ago must stay cancelled
                         $this->db->where('id', $booking_id);
+                        $this->db->where('assigned_for', (string) $driver_id);
+                        $this->db->where('otp_status', 1);
+                        $this->db->where_not_in('status', ['complete', 'Cancelled']);
                         $sql_accept = $this->db->update('bookingdetails', $sql_acceptdata);
+
+                        if ($sql_accept && $this->db->affected_rows() == 0) {
+                            $this->db->trans_complete();
+                            $current = $this->db->select('status')->where('id', $booking_id)->get('bookingdetails')->row();
+                            $completed = $current && $current->status == 'complete';
+                            $this->response([
+                                'status' => $completed,
+                                'message' => $completed ? 'You Have Complete Ride' : 'Ride already cancelled',
+                            ], REST_Controller::HTTP_OK);
+                            return;
+                        }
 
 
                         $bool_det = "Select * from bookingdetails where id=$booking_id";
@@ -4956,6 +4930,7 @@ class Payment extends REST_Controller
 
                         $userData1 = array(
                             'user_id' => $user_id,
+                            'driver_id' => $driver_id,
                             'booking_id' => $booking_id,
                             'ride_status' => 'Complete',
 
@@ -4982,8 +4957,6 @@ class Payment extends REST_Controller
                         $current_wallet = !empty($driver_wallet) ? floatval($driver_wallet[0]['wallet_amount']) : 0;
 
                         $send_notification = true;
-
-                        $this->db->trans_start();
 
                         if ($payment_media == 'cash') {
 
@@ -5158,6 +5131,62 @@ class Payment extends REST_Controller
                                 'status' => false,
                                 'message' => 'Wallet transaction failed'
                             ], REST_Controller::HTTP_OK);
+                            return;
+                        }
+
+                        // The pictures are kept only for a ride that was really completed by this request
+                        $uploaded_images = [];
+
+                        if (!empty($_FILES['ride_complete_images']['name'][0])) {
+
+                            $uploads_dir = FCPATH . 'upload/ride_images/';
+
+                            if (!is_dir($uploads_dir)) {
+                                if (!@mkdir($uploads_dir, 0777, true)) {
+                                    error_log("[UPLOAD_ERROR] Failed to create directory: $uploads_dir for booking $booking_id");
+                                    $uploads_dir = null;
+                                }
+                            }
+                            
+                            if ($uploads_dir && !is_writable($uploads_dir)) {
+                                error_log("[UPLOAD_ERROR] Directory is not writable: $uploads_dir for booking $booking_id");
+                                $uploads_dir = null;
+                            }
+
+                            if ($uploads_dir) {
+                                foreach ($_FILES['ride_complete_images']['tmp_name'] as $key => $tmp_name) {
+
+                                    $filename = $_FILES['ride_complete_images']['name'][$key];
+
+                                    if (!$this->is_image_upload($tmp_name, $filename)) {
+                                        error_log("[UPLOAD_REJECTED] File is not an image for booking $booking_id");
+                                        continue;
+                                    }
+                                    $ext = pathinfo($filename, PATHINFO_EXTENSION);
+
+                                    $new_filename = 'ride_' . $booking_id . '_' . time() . '_' . $key . '.' . $ext;
+                                    $full_path = $uploads_dir . $new_filename;
+
+                                    if (move_uploaded_file($tmp_name, $full_path)) {
+                                        $uploaded_images[] = 'api/upload/ride_images/' . $new_filename;
+                                        error_log("[UPLOAD_SUCCESS] Ride complete image uploaded: $full_path for booking $booking_id");
+                                    } else {
+                                        error_log("[UPLOAD_FAILED] Could not move uploaded file from $tmp_name to $full_path for booking $booking_id");
+                                    }
+                                }
+                            }
+                        } else {
+                            error_log("[UPLOAD_WARNING] No ride complete images provided for booking $booking_id");
+                        }
+
+                        // Only update database if images were successfully uploaded
+                        if (!empty($uploaded_images)) {
+                            $ride_images_string = implode(',', $uploaded_images);
+                            $update_images = $this->db->where('id', $booking_id)
+                                ->update('bookingdetails', ['ride_complete_images' => $ride_images_string]);
+                            error_log("[DB_UPDATE] Updated booking $booking_id with ride complete images: $ride_images_string");
+                        } else {
+                            error_log("[UPLOAD_SKIPPED] No images uploaded for booking $booking_id - database not updated");
                         }
 
                         date_default_timezone_set("Asia/Calcutta");
@@ -5191,12 +5220,14 @@ class Payment extends REST_Controller
 
                                     $existing_referral = $this->db->get_where('referral_history', [
                                         'referral_id' => $referral_id,
-                                        'friend_id' => $friend_id
+                                        'friend_id' => $friend_id,
+                                        'type' => 'User'
                                     ])->row_array();
 
                                     $insert_data = [
                                         'referral_id' => $referral_id,
                                         'friend_id' => $friend_id,
+                                        'type' => 'User',
                                         'ride_id' => $booking_id,
                                         'referral_bonus' => $referral_amount,
                                         'friend_bonus' => $friend_amount,
@@ -5218,6 +5249,19 @@ class Payment extends REST_Controller
                                     $this->db->set('wallet_amount', 'wallet_amount + ' . $friend_amount, false)
                                         ->where('id', $friend_id)
                                         ->update('userdetails');
+
+                                    // One wallet entry for each balance that changed
+                                    foreach ([$referral_id => $referral_amount, $friend_id => $friend_amount] as $bonus_user => $bonus) {
+                                        if ($bonus > 0) {
+                                            $this->db->insert('user_wallet_transactions', [
+                                                'user_id' => $bonus_user,
+                                                'transaction_id' => 'referral_bonus Booking-id-' . $booking_id,
+                                                'amount' => $bonus,
+                                                'created_at' => date('Y-m-d H:i:s'),
+                                                'sign' => '+',
+                                            ]);
+                                        }
+                                    }
 
                                     $this->db->where('id', $friend_id)->update('userdetails', ['first_order' => 1]);
                                 }
@@ -5259,7 +5303,8 @@ class Payment extends REST_Controller
 
                                     $existing_referral_driver = $this->db->get_where('referral_history', [
                                         'referral_id' => $referral_id_driver,
-                                        'friend_id' => $friend_id_driver
+                                        'friend_id' => $friend_id_driver,
+                                        'type' => 'Driver'
                                     ])->row_array();
 
                                     $insert_data_driver = [
@@ -5301,6 +5346,9 @@ class Payment extends REST_Controller
                                     $this->db->insert('wallet_transaction', [
                                         'driver_id' => $referral_id_driver,
                                         'balance' => $referral_amount_driver,
+                                        'txn_amount' => $referral_amount_driver,
+                                        'cr_dr' => '+1',
+                                        'sign' => '+',
                                         'Note' => "Referral Bonus from friend driver $friend_id_driver",
                                         'date_added' => $date,
                                         'time' => $time,
@@ -5312,6 +5360,9 @@ class Payment extends REST_Controller
                                     $this->db->insert('wallet_transaction', [
                                         'driver_id' => $friend_id_driver,
                                         'balance' => $friend_amount_driver,
+                                        'txn_amount' => $friend_amount_driver,
+                                        'cr_dr' => '+1',
+                                        'sign' => '+',
                                         'Note' => "Referral Bonus for joining",
                                         'date_added' => $date,
                                         'time' => $time,
@@ -7026,7 +7077,7 @@ class Payment extends REST_Controller
     public function get_driver_booking_ride_post()
     {
 
-        $assigned_for = $this->post('driver_id');
+        $assigned_for = (int) $this->post('driver_id');
         if (empty($assigned_for)) {
 
             $this->response([
@@ -7042,7 +7093,7 @@ class Payment extends REST_Controller
                 FROM bookingdetails JOIN userdetails ON userdetails.id =bookingdetails.user_id
                 JOIN driver_details ON driver_details.id =bookingdetails.assigned_for
                 LEFT JOIN trip_types ON trip_types.id = bookingdetails.trip_id
-                WHERE (bookingdetails.status != 'Cancelled' AND bookingdetails.status != 'complete') AND bookingdetails.assigned_for=$assigned_for ORDER BY bookingdetails.id desc";
+                WHERE (bookingdetails.status != 'Cancelled' AND bookingdetails.status != 'complete') AND bookingdetails.accept_reject IN (1, 6) AND bookingdetails.assigned_for=$assigned_for ORDER BY bookingdetails.id desc";
             $query = $this->db->query($sql);
             $data = $query->result_array();
 // print_r($data);die;
@@ -7078,8 +7129,8 @@ class Payment extends REST_Controller
 
     public function get_driver_schedule_booking_ride_post()
     {
-        $assigned_for = $this->post('driver_id');
-        $id = $this->post('id');
+        $assigned_for = (int) $this->post('driver_id');
+        $id = (int) $this->post('id');
         if (empty($assigned_for)) {
 
             $this->response([
@@ -7181,7 +7232,7 @@ class Payment extends REST_Controller
         // $current_date=date("t");
         $type = $this->post('type');
 
-        $assigned_for = $this->post('driver_id');
+        $assigned_for = (int) $this->post('driver_id');
         $whr = "";
         if ($type == 'today') {
             $date = date('Y-m-d');
@@ -7221,11 +7272,10 @@ class Payment extends REST_Controller
     public function get_single_booking_post()
     {
 
-        $booking_id = $this->post('booking_id');
+        $booking_id = (int) $this->post('booking_id');
 
         $sql = "SELECT CONCAT(bookingdetails.pickup_date, ' ', bookingdetails.pickup_time) as dtime, bookingdetails.*,driver_details.user_image AS driver_image,bookingdetails.latitude AS  book_latitude,bookingdetails.longitude AS  book_longitude,userdetails.user_image AS user_image1 ,bookingdetails.id AS booking_id,userdetails.*,driver_details.* 
         FROM bookingdetails 
-        LEFT JOIN vehicles ON vehicles.id = bookingdetails.vehicle_id
         LEFT JOIN userdetails ON userdetails.id =bookingdetails.user_id
         LEFT JOIN driver_details ON driver_details.id = bookingdetails.assigned_for
         WHERE `booking_type` = 'schedule' AND `bookingdetails`.`id`='$booking_id' ORDER BY bookingdetails.id DESC";
@@ -7233,7 +7283,7 @@ class Payment extends REST_Controller
         $query = $this->db->query($sql);
         $data = $query->result_array();
 
-        $result = $this->db->where_in('title', ['start_meter', 'end_meter'])->where('booking_id', $booking_id)->get('booking_images')->result_array();
+        $result = !$this->db->table_exists('booking_images') ? [] : $this->db->where_in('title', ['start_meter', 'end_meter'])->where('booking_id', $booking_id)->get('booking_images')->result_array();
 
         if (!empty($data)) {
             $this->response([
@@ -7254,8 +7304,8 @@ class Payment extends REST_Controller
 
     public function get_all_complete_post()
     {
-        $type = $this->post('type');
-        $assigned_for = $this->post('driver_id');
+        $type = (int) $this->post('type');
+        $assigned_for = (int) $this->post('driver_id');
 
         if ($type == 1) {
 
@@ -7265,7 +7315,7 @@ class Payment extends REST_Controller
             // LEFT JOIN car_categories ON car_categories.id = vehicles.vehicle_cat	
             // LEFT JOIN car_model ON car_model.id = vehicles.vehicle_model
             // CONCAT(bookingdetails.pickup_date, ' ', bookingdetails.pickup_time) <= '$date'  AND
-            $sql = "SELECT car_model.car_model as vehicle_model,trip_types.type as trip_type,CONCAT(bookingdetails.pickup_date, ' ', bookingdetails.pickup_time) as dtime, bookingdetails.*,driver_details.user_image AS driver_image,bookingdetails.latitude AS  book_latitude,bookingdetails.longitude AS  book_longitude,userdetails.user_image AS user_image1 ,bookingdetails.id AS booking_id,userdetails.*, bookingdetails.username as username, driver_details.* 
+            $sql = "SELECT car_model.car_model as vehicle_model,trip_types.type as trip_type,CONCAT(bookingdetails.pickup_date, ' ', bookingdetails.pickup_time) as dtime, bookingdetails.*,driver_details.user_image AS driver_image,bookingdetails.latitude AS  book_latitude,bookingdetails.longitude AS  book_longitude,userdetails.user_image AS user_image1 ,bookingdetails.id AS booking_id,userdetails.*, COALESCE(NULLIF(bookingdetails.username,''), userdetails.username) as username, driver_details.* 
             FROM bookingdetails 
             LEFT JOIN car_model ON car_model.id = bookingdetails.vehicle_id
             LEFT JOIN trip_types ON trip_types.id = bookingdetails.trip_id
@@ -7282,7 +7332,7 @@ class Payment extends REST_Controller
             $data1 = $query->row();
         } else {
 
-            $type = $this->post('type'); // 1 = pending, 3 complete, 4 = cancelled
+            $type = (int) $this->post('type'); // 1 = pending, 3 complete, 4 = cancelled
 
             if ($type == 3) {
                 $sql = "SELECT car_model.car_model as vehicle_model,trip_types.type as trip_type, bookingdetails.*,driver_details.user_image as driver_image,bookingdetails.latitude as  book_latitude,bookingdetails.longitude as  book_longitude,userdetails.user_image as user_image1, bookingdetails.username as username ,bookingdetails.id as booking_id,userdetails.*,driver_details.*
@@ -7516,10 +7566,10 @@ class Payment extends REST_Controller
 
     public function get_all_complete_single_post()
     {
-        $type = $this->post('type');
+        $type = (int) $this->post('type');
 
-        $assigned_for = $this->post('driver_id');
-        $booking_id = $this->post('booking_id');
+        $assigned_for = (int) $this->post('driver_id');
+        $booking_id = (int) $this->post('booking_id');
 
         // car_categories.car_type as vehicle_category, car_model.car_model as vehicle_model,
         // LEFT JOIN car_categories ON car_categories.id = vehicles.vehicle_cat	
@@ -7527,7 +7577,7 @@ class Payment extends REST_Controller
 
 
 
-        $sql = "SELECT car_model.car_model as vehicle_model,trip_types.type as trip_type,bookingdetails.*,driver_details.user_image AS driver_image,bookingdetails.latitude AS  book_latitude,bookingdetails.longitude AS  book_longitude,userdetails.user_image AS user_image1 ,bookingdetails.id AS booking_id,userdetails.*, bookingdetails.username as username,driver_details.* 
+        $sql = "SELECT car_model.car_model as vehicle_model,trip_types.type as trip_type,bookingdetails.*,driver_details.user_image AS driver_image,bookingdetails.latitude AS  book_latitude,bookingdetails.longitude AS  book_longitude,userdetails.user_image AS user_image1 ,bookingdetails.id AS booking_id,userdetails.*, COALESCE(NULLIF(bookingdetails.username,''), userdetails.username) as username,driver_details.* 
         FROM bookingdetails 
         LEFT JOIN car_model ON car_model.id = bookingdetails.vehicle_id
         LEFT JOIN trip_types ON trip_types.id = bookingdetails.trip_id 	
@@ -7549,6 +7599,9 @@ class Payment extends REST_Controller
         if (!empty($data)) {
 
             foreach ($data as $rkey => $res) {
+                if ($res['assigned_for'] != $assigned_for) {
+                    $data[$rkey] = $this->ride_rules_model->hide_customer_contact($data[$rkey]);
+                }
                 $data[$rkey]['pickup_date'] = date('d M, Y', strtotime($res['pickup_date']));
                 $data[$rkey]['pickup_time'] = date('h:i A', strtotime($res['pickup_time']));
                 $data[$rkey]['return_date'] = $res['return_date'] != '' ? date('d M, Y h:i A', strtotime($res['return_date'])) : '';
@@ -7613,7 +7666,7 @@ class Payment extends REST_Controller
 
     public function update_driver_booking_status_post()
     {
-        $booking_id = $this->input->post('booking_id');
+        $booking_id = (int) $this->input->post('booking_id');
         $driver_status = $this->input->post('driver_status'); // 1 = Started from Garage, 2 = Reached Location, 3 = Start Odhometer, 4 = End Odhometer
 
         switch ($driver_status) {
@@ -7634,9 +7687,15 @@ class Payment extends REST_Controller
                 break;
         }
 
-        $this->db->insert('booking_driver_status', ['type' => $message, 'booking_id' => $booking_id]);
+        // The status history table/column are not present in every database
+        if ($this->db->table_exists('booking_driver_status')) {
+            $this->db->insert('booking_driver_status', ['type' => $message, 'booking_id' => $booking_id]);
+        }
 
-        $this->db->where('id', $booking_id)->update('bookingdetails', ['driver_status' => $driver_status]);
+
+        if ($this->db->field_exists('driver_status', 'bookingdetails')) {
+            $this->db->where('id', $booking_id)->update('bookingdetails', ['driver_status' => $driver_status]);
+        }
         $this->response([
             'status' => true,
             'message' => 'Driver Status updated successfully',
@@ -7783,9 +7842,9 @@ class Payment extends REST_Controller
 
         // if(!empty($this->session->userdata('user_id'))){
 
-        $driver_id = $this->post('driver_id');
+        $driver_id = (int) $this->post('driver_id');
 
-        $user_id = $this->post('user_id');
+        $user_id = (int) $this->post('user_id');
 
         $rating = $this->post('rating') ?? '0';
 
@@ -7793,12 +7852,18 @@ class Payment extends REST_Controller
         $payment_type = (isset($_POST['payment_type']) && !empty($_POST['payment_type'])) ? $_POST['payment_type'] : "";
 
 
-        $booking_id = $this->post('booking_id');
+        $booking_id = (int) $this->post('booking_id');
         $amount = $this->post('amount');
 
-        $review_data = array('driver_id' => $driver_id, 'user_id' => $user_id, 'rating' => $rating, 'comment' => $comment, 'booking_id' => $payment_type, 'payment_type' => $payment_type);
+        $review_data = array('driver_id' => $driver_id, 'user_id' => $user_id, 'rating' => $rating, 'comment' => $comment, 'booking_id' => $booking_id, 'payment_type' => $payment_type);
 
         if (!empty($payment_type)) {
+            // Only the driver of this ride may record a payment for it, and only for its own customer
+            $own_ride = $this->db->where(['id' => $booking_id, 'user_id' => $user_id, 'assigned_for' => (string) $driver_id])->count_all_results('bookingdetails');
+            if ($driver_id <= 0 || $user_id <= 0 || !$own_ride) {
+                $this->response(['status' => false, 'message' => 'Not authorized for this booking.'], REST_Controller::HTTP_OK);
+                return;
+            }
             if ($payment_type == 'Wallet') {
 
                 $booking_details = $this->dynamic_model->getdatafromtable('bookingdetails', array("id" => $booking_id));
@@ -7806,48 +7871,48 @@ class Payment extends REST_Controller
                 $paid_amount = $booking_details[0]['paid_amount'];
                 $uneaque_id = $booking_details[0]['uneaque_id'];
 
-                $sql = "SELECT * FROM `userdetails` where id= $user_id ";
-                $query = $this->db->query($sql);
-                $user_data = $query->row_array();
-
-                if ($user_data['wallet_amount'] > $amount) {
-                    $wallet = $user_data['wallet_amount'] - $amount;
-                    $data = array(
-                        'wallet_amount' => $wallet,
-                    );
-
-                    $this->db->where('id', $user_id);
-                    $this->db->update('userdetails', $data);
-
-                    date_default_timezone_set("Asia/Calcutta");
-                    $date_added = date("Y-m-d H:i:s");
-
-                    $data_book = array(
-                        'transaction' => $payment_type,
-                        'date_added' => $date_added
-                    );
-                    $this->db->where('id', $booking_id);
-                    $this->db->update("bookingdetails", $data_book);
-                    $time = (date("H:i:A"));
-                    $date = date('Y-m-d H:i:s');
-                    $userData_reffer = array(
-                        'user_id' => $user_id,
-                        'booking_id' => $uneaque_id,
-                        'amount' => $amount,
-                        'transaction_id' => 'Booking Done Trip-id- ' . $uneaque_id . '',
-                        'sign' => 'debit',
-                        'created_at' => $date,
-                    );
-                    $this->db->insert("user_wallet_transactions", $userData_reffer);
-                } else {
-                    $this->response([
-
-                        'status' => false,
-
-                        'message' => 'insufficient wallet balance.',
-
-                    ], REST_Controller::HTTP_OK);
+                // Security (W2/V3): the driver app never sends payment_type, so this wallet-debit
+                // branch is unreachable in normal use. Harden it so it cannot debit an arbitrary
+                // customer's wallet by an arbitrary amount: require the posting driver to be the one
+                // assigned to the booking and the user to own it, charge the booking's own paid_amount
+                // (never a client value), debit once, atomically, with a ledger row.
+                $brow = isset($booking_details[0]) ? $booking_details[0] : null;
+                $assigned = (int) (!empty($brow['assigned_for']) ? $brow['assigned_for'] : (isset($brow['driver_id']) ? $brow['driver_id'] : 0));
+                if (!$brow || (int) $brow['user_id'] !== $user_id || $assigned !== $driver_id) {
+                    $this->response(['status' => false, 'message' => 'Not authorized for this booking.'], REST_Controller::HTTP_OK);
+                    return;
                 }
+                if (strtolower((string) (isset($brow['transaction']) ? $brow['transaction'] : '')) === 'wallet') {
+                    $this->response(['status' => true, 'message' => 'Payment already recorded.'], REST_Controller::HTTP_OK);
+                    return;
+                }
+                $charge = round((float) $paid_amount, 2);
+
+                $this->db->trans_start();
+                $this->db->query(
+                    "UPDATE userdetails SET wallet_amount = ROUND(wallet_amount - ?, 2) WHERE id = ? AND ROUND(wallet_amount, 2) >= ?",
+                    array($charge, $user_id, $charge)
+                );
+                if ($this->db->affected_rows() < 1) {
+                    $this->db->trans_complete();
+                    $this->response(['status' => false, 'message' => 'insufficient wallet balance.'], REST_Controller::HTTP_OK);
+                    return;
+                }
+                date_default_timezone_set("Asia/Calcutta");
+                $date_added = date("Y-m-d H:i:s");
+                $this->db->where('id', $booking_id)->update("bookingdetails", array('transaction' => $payment_type, 'date_added' => $date_added));
+                $date = date('Y-m-d H:i:s');
+                // NOTE: user_wallet_transactions has no booking_id column; the original code
+                // inserted one, so in production (db_debug off) its ledger insert silently failed.
+                // The trip id is kept in transaction_id, so the ledger row is now written correctly.
+                $this->db->insert("user_wallet_transactions", array(
+                    'user_id' => $user_id,
+                    'amount' => $charge,
+                    'transaction_id' => 'Booking Done Trip-id- ' . $uneaque_id . '',
+                    'sign' => 'debit',
+                    'created_at' => $date,
+                ));
+                $this->db->trans_complete();
             } else {
                 date_default_timezone_set("Asia/Calcutta");
                 $date_added = date("Y-m-d H:i:s");
@@ -7916,7 +7981,7 @@ class Payment extends REST_Controller
                 $this->db->where('id', $driver_id)->set('cash_collected', 'cash_collected + ' . $amount, FALSE)->update('driver_details');
             }
 
-            $this->Products_Model->Post_User_Reviews($review_data);
+            $this->Products_Model->add_ride_review($review_data);
 
 
             $this->response([
@@ -7930,7 +7995,16 @@ class Payment extends REST_Controller
 
             // if ($driver_id != '' && $user_id != '' && $rating != '' && $comment != '' && $booking_id != '') {
 
-            if ($this->Products_Model->Post_User_Reviews($review_data) == 1) {
+            // Same rules as the customer app: only the customer of a completed ride can rate its driver, once
+            $review_status = $this->Products_Model->add_ride_review($review_data);
+            if (is_string($review_status)) {
+                $this->response(['status' => false, 'message' => $review_status], REST_Controller::HTTP_OK);
+                return;
+            }
+            $driver_id = (int) $review_data['driver_id'];
+            $comment = $review_data['comment'];
+
+            if ($review_status === 1) {
 
                 $sql_driver = "Select * from driver_details where id=$driver_id";
                 $query_driver = $this->db->query($sql_driver);
@@ -7942,7 +8016,7 @@ class Payment extends REST_Controller
                 $msg = "Hello $user_name You Have New Review Message";
                 $fcmMsg = array(
                     'title' => $msg,
-                    'body' => $review_data,
+                    'body' => $comment,
                     'android' => array(
                         'channelId' => 'high_importance_channel',
                         'importance' => 'high',
@@ -7959,7 +8033,7 @@ class Payment extends REST_Controller
                     'message' => 'Review Inserted.',
 
                 ], REST_Controller::HTTP_OK);
-            } else if ($this->Products_Model->Post_User_Reviews($review_data) == 2) {
+            } else if ($review_status === 2) {
 
                 $this->response([
 
@@ -7994,7 +8068,7 @@ class Payment extends REST_Controller
     public function get_review_post()
     {
 
-        $driver_id = $this->post('driver_id');
+        $driver_id = (int) $this->post('driver_id');
         $type = $this->post('type');
 
         if ($type == '1') {
@@ -8037,7 +8111,7 @@ class Payment extends REST_Controller
 
     public function get_incentive_driver_post()
     {
-        $driver_id = $this->post('driver_id');
+        $driver_id = (int) $this->post('driver_id');
         $type = $this->post('type'); // join == 1 , incentive == 0
         $wheretype = $type == 'join' ? 1 : 0;
         $sql = "SELECT * FROM incentive_add WHERE FIND_IN_SET('$driver_id',driver_id ) AND `type` = $wheretype AND is_active=1";
@@ -8223,7 +8297,7 @@ class Payment extends REST_Controller
     public function get_eligile_incetive_post()
     {
 
-        $driver_id = $this->post('driver_id');
+        $driver_id = (int) $this->post('driver_id');
         if (empty($driver_id)) {
 
             $this->response([
@@ -8275,7 +8349,7 @@ class Payment extends REST_Controller
             ], REST_Controller::HTTP_OK);
         } else {
 
-            $sql = "select * from  ride_cancel_reason where user_type='$type'";
+            $sql = "select * from  ride_cancel_reason where user_type=" . $this->db->escape($type);
             $query = $this->db->query($sql);
             $data = $query->result_array();
             if (!empty($data)) {
@@ -8300,7 +8374,16 @@ class Payment extends REST_Controller
         $booking_id = $this->post('booking_id');
         $reason = $this->post('reason');
 
-        $this->db->where('id', $booking_id)->update('bookingdetails', ['status' => 'Cancelled', 'reason' => $reason]);
+        // A completed or already cancelled ride keeps its state
+        $this->db->where('id', $booking_id)->where_not_in('status', ['Cancelled', 'complete'])
+            ->update('bookingdetails', ['status' => 'Cancelled', 'reason' => $reason]);
+        if ($this->db->affected_rows() == 0) {
+            $this->response([
+                'status' => false,
+                'message' => 'This ride cannot be cancelled',
+            ], REST_Controller::HTTP_OK);
+            return;
+        }
 
         $booking_details = $this->db->where('id', $booking_id)->get('bookingdetails')->row_array();
 
@@ -8951,34 +9034,70 @@ class Payment extends REST_Controller
 
     public function cancel_ride_user_driver_post()
     {
-        $booking_id    = $this->post('booking_id');
-        $accept_reject = $this->post('accept_reject');
+        $booking_id    = (int) $this->post('booking_id');
+        $accept_reject = (int) $this->post('accept_reject');
         $reason        = $this->post('reason');
+        $request_driver_id = (int) $this->post('driver_id');
 
         if (empty($booking_id)) {
             $this->response(['status' => false, 'message' => 'Booking Id Required'], REST_Controller::HTTP_OK);
+            return;
         } elseif (empty($accept_reject)) {
             $this->response(['status' => false, 'message' => 'Accept Reject Status Required'], REST_Controller::HTTP_OK);
+            return;
         } elseif (empty($reason)) {
             $this->response(['status' => false, 'message' => 'Reason Required'], REST_Controller::HTTP_OK);
+            return;
         }
 
         $booking_details = $this->dynamic_model->getdatafromtable('bookingdetails', ['id' => $booking_id]);
         if (empty($booking_details)) {
             $this->response(['status' => false, 'message' => 'Booking not found'], REST_Controller::HTTP_OK);
+            return;
         }
 
         $booking = $booking_details[0];
         $driver_id = $booking['assigned_for'] ?? 0;
         $user_id_booking = $booking['user_id'] ?? 0;
-        $paid_amount = $booking['amount'] ?? 0;
+
+        if (empty($request_driver_id) || $request_driver_id != $driver_id) {
+            $this->response(['status' => false, 'message' => 'Booking not found'], REST_Controller::HTTP_OK);
+            return;
+        }
+
+        // Refund only money that was really taken: wallet amount used, or an online payment that has a payment id
+        $paid_amount = 0;
+        if (!empty($booking['is_wallet_used'])) {
+            $paid_amount = floatval($booking['wallet_amount_used'] ?? 0);
+        }
+
+        // This endpoint is the driver's own cancellation, whatever state the request asks for
+        $accept_reject = 5;
+
+        // Status change and refund together, and only for the first cancellation
+        $this->db->trans_start();
 
         $this->db->where('id', $booking_id)
+            ->where('assigned_for', (string) $driver_id)
+            ->where_not_in('status', ['Cancelled', 'complete'])
             ->update('bookingdetails', [
                 'status' => 'Cancelled',
                 'accept_reject' => $accept_reject,
                 'reason' => preg_replace('/[^a-zA-Z0-9_ -]/s', '', $reason)
             ]);
+
+        if ($this->db->affected_rows() == 0) {
+            $this->db->trans_complete();
+            $current = $this->db->select('status')->where('id', $booking_id)->get('bookingdetails')->row();
+            $this->response([
+                'status' => false,
+                'message' => ($current && $current->status == 'complete') ? 'Ride already completed' : 'Ride already cancelled'
+            ], REST_Controller::HTTP_OK);
+            return;
+        }
+
+        $this->load->model('promo_model');
+        $this->promo_model->release($booking);
 
         // $this->db->where('booking_id', $booking_id)
         //     ->update('sharing_rides', [
@@ -8987,19 +9106,41 @@ class Payment extends REST_Controller
         //     ]);
 
         if ($paid_amount > 0) {
-            // $this->db->insert('user_wallet_transactions', [
-            //     'user_id' => $user_id_booking,
-            //     'booking_id' => $booking_id,
-            //     'amount' => $paid_amount,
-            //     'transaction_id' => 'refund_trip_' . $booking_id,
-            //     'sign' => 'credit',
-            //     'created_at' => date('Y-m-d H:i:s')
-            // ]);
+            $wallet_before = floatval($this->db->select('wallet_amount')->where('id', $user_id_booking)->get('userdetails')->row()->wallet_amount ?? 0);
 
             $this->db->set('wallet_amount', 'wallet_amount+' . $paid_amount, false)
                 ->where('id', $user_id_booking)
                 ->update('userdetails');
+
+            // Same history entries as the customer-side cancellation refund
+            $this->db->insert('wallet_transactions_log', [
+                'user_id' => $user_id_booking,
+                'transaction_type' => 'credit',
+                'amount' => $paid_amount,
+                'description' => 'Ride Cancellation Refund - Booking ID: ' . $booking_id,
+                'wallet_balance_before' => $wallet_before,
+                'wallet_balance_after' => $wallet_before + $paid_amount,
+                'created_at' => date('Y-m-d H:i:s')
+            ]);
+            $this->db->insert('user_wallet_transactions', [
+                'user_id' => $user_id_booking,
+                'amount' => $paid_amount,
+                'transaction_id' => 'cancel_ride_refund Trip-id-' . $booking_id,
+                'sign' => '+',
+                'created_at' => date('Y-m-d H:i:s')
+            ]);
         }
+
+        $this->db->trans_complete();
+
+        if ($this->db->trans_status() === false) {
+            $this->response(['status' => false, 'message' => 'Unable to cancel the ride, please try again'], REST_Controller::HTTP_OK);
+            return;
+        }
+
+        // Money paid online goes back through Razorpay, never to the wallet
+        $this->load->library('razorpay_service');
+        $this->razorpay_service->refund_booking($booking);
 
         if (!empty($driver_id)) {
             $driver_data = $this->db->select('*')->where(['id' => $driver_id])->get('driver_details')->row();
@@ -9007,15 +9148,16 @@ class Payment extends REST_Controller
 
                 $fcm_ids[0][] = $driver_data->device_id;
 
-                $msg = "Hello {$driver_data->user_name}! Booking has been cancelled by the user.";
+                $msg = "Hello {$driver_data->user_name}! Booking has been cancelled" . ($accept_reject == 4 ? ' by the user' : '') . '.';
                 $fcmMsg = ['title' => $msg, 'body' => $msg];
                 
-                send_notification($fcmMsg, $fcm_ids, (array)$driver_data);
+                send_notification($fcmMsg, $fcm_ids, ['booking_id' => $booking_id]);
 
                 $this->db->insert('notification_message', [
                     'title' => 'Booking Cancelled',
                     'message' => $msg,
                     'driver_id' => $driver_id,
+                    'booking_id' => $booking_id,
                     'added_notify_date' => date('Y-m-d H:i:s')
                 ]);
             }
@@ -9024,7 +9166,7 @@ class Payment extends REST_Controller
         $user_data = $this->db->select('*')->where(['id' => $user_id_booking])->get('userdetails')->row();
         if ($user_data) {
 
-            $fcm_ids[0][] = $user_data->device_id;
+            $fcm_ids = [[$user_data->device_id]];
             $msg = "Hello {$user_data->username}! Your booking has been cancelled.";
             $fcmMsg = ['title' => $msg, 'body' => $msg];
 
@@ -9032,12 +9174,13 @@ class Payment extends REST_Controller
 
 
 
-            send_notification($fcmMsg, $fcm_ids, (array)$user_data);
+            send_notification($fcmMsg, $fcm_ids, ['booking_id' => $booking_id]);
 
             $this->db->insert('notification_message', [
                 'title' => 'Booking Cancelled',
                 'message' => $msg,
                 'user_id' => $user_id_booking,
+                'booking_id' => $booking_id,
                 'added_notify_date' => date('Y-m-d H:i:s')
             ]);
         }
@@ -9443,7 +9586,7 @@ class Payment extends REST_Controller
         // $current_date=date("t");
         $type = $this->post('type');
 
-        $assigned_for = $this->post('driver_id');
+        $assigned_for = (int) $this->post('driver_id');
         $whr = "";
         if ($type == 'today') {
             $date = date("Y-m-d");
@@ -9559,7 +9702,7 @@ class Payment extends REST_Controller
         // $current_date=date("t");
         $type = $this->post('type');
 
-        $assigned_for = $this->post('driver_id');
+        $assigned_for = (int) $this->post('driver_id');
 
         $whr = "";
         if ($type == 'today') {
@@ -9677,7 +9820,7 @@ class Payment extends REST_Controller
         // $current_date=date("t");
         $type = $this->post('type');
 
-        $assigned_for = $this->post('driver_id');
+        $assigned_for = (int) $this->post('driver_id');
 
         if ($type == 'today') {
             $date = date('Y-m-d');
@@ -9803,7 +9946,7 @@ class Payment extends REST_Controller
         if (!empty($data)) {
             $this->response([
                 'status' => true,
-                'message' => "Complete Ride $minimum_booking_reffer get Refferal And Amount  $refferal_amount",
+                'message' => "Complete $minimum_booking_reffer rides to get a referral amount of ₹$refferal_amount",
                 'data' => $data,
 
             ], REST_Controller::HTTP_OK);
@@ -9818,7 +9961,7 @@ class Payment extends REST_Controller
     public function weekly_pay_out_driver_post()
     {
 
-        $driver_id = $this->post('driver_id');
+        $driver_id = (int) $this->post('driver_id');
 
         // $today_date = $date = date("Y-m-d");
 
@@ -9918,7 +10061,7 @@ class Payment extends REST_Controller
     public function all_amount_driver_post()
     {
 
-        $driver_id = $this->post('driver_id');
+        $driver_id = (int) $this->post('driver_id');
 
         $first_date = date("Y-m-d", strtotime('sunday last week'));
         $last_date = date("Y-m-d", strtotime("saturday this week"));
@@ -10041,7 +10184,14 @@ class Payment extends REST_Controller
     public function noti_driver_list_post()
     {
 
-        $driver_id = $this->post('driver_id');
+        $driver_id = (string) (int) $this->post('driver_id');
+        if (empty($driver_id)) {
+            $this->response([
+                'status' => false,
+                'message' => 'Driver Id Required',
+            ], REST_Controller::HTTP_OK);
+            return;
+        }
 
         // $sql = "SELECT title, message, booking_id, added_notify_date FROM notification_message where FIND_IN_SET($driver_id,driver_id)    order by id desc";
 
@@ -10076,7 +10226,14 @@ class Payment extends REST_Controller
     }
     public function clear_all_noti_post()
     {
-        $driver_id = $this->post('driver_id');
+        $driver_id = (string) (int) $this->post('driver_id');
+        if (empty($driver_id)) {
+            $this->response([
+                'status' => false,
+                'message' => 'Driver Id Required',
+            ], REST_Controller::HTTP_OK);
+            return;
+        }
         $sql_upd = "Delete From notification_message  WHERE driver_id='$driver_id'";
         $upd = $this->db->query($sql_upd);
         if ($upd) {
@@ -10098,9 +10255,9 @@ class Payment extends REST_Controller
     public function count_noti_driver_post()
     {
 
-        $driver_id = $this->post('driver_id');
+        $driver_id = (int) $this->post('driver_id');
         $noti_count = 0;
-        $sql = "Select count(id) as noti_count from notification_message where  FIND_IN_SET($driver_id,driver_id) and read_unread=0 and delete_status=0";
+        $sql = "Select count(id) as noti_count from notification_message where  FIND_IN_SET($driver_id,driver_id) and COALESCE(read_unread,0)=0 and COALESCE(delete_status,0)=0";
 
         $query = $this->db->query($sql);
         $data = $query->row_array();
@@ -10354,10 +10511,10 @@ class Payment extends REST_Controller
     public function start_ride_post()
     {
 
-        $booking_id = $this->post('booking_id');
-        $accept_reject = $this->post('accept_reject');
-        $driver_id = $this->post('driver_id');
-        $otp = $this->post('otp');
+        $booking_id = (int) $this->post('booking_id');
+        $accept_reject = 6; // started; the state is never taken from the request
+        $driver_id = (int) $this->post('driver_id');
+        $otp = (int) $this->post('otp');
         if (empty($booking_id)) {
 
             $this->response([
@@ -10374,10 +10531,9 @@ class Payment extends REST_Controller
             $query_driver = $this->db->query($sql_driver);
             $booking_data = $query_driver->row();
 
-            $booking_otp = $booking_data->start_otp;
+            $booking_otp = $booking_data->start_otp ?? null;
 
-
-            if ($booking_otp != $otp) {
+            if (empty($otp) || $booking_otp != $otp || $booking_data->assigned_for != $driver_id) {
 
                 $this->response([
 
@@ -10385,6 +10541,18 @@ class Payment extends REST_Controller
 
                     'message' => 'OTP invalid',
 
+                ], REST_Controller::HTTP_OK);
+            } else if ($booking_data->status == 'Cancelled') {
+
+                $this->response([
+                    'status' => false,
+                    'message' => 'Ride already cancelled',
+                ], REST_Controller::HTTP_OK);
+            } else if ($booking_data->otp_status == 1 || $booking_data->status == 'complete') {
+
+                $this->response([
+                    'status' => false,
+                    'message' => 'Already Start Ride',
                 ], REST_Controller::HTTP_OK);
             } else {
 
@@ -10396,8 +10564,21 @@ class Payment extends REST_Controller
                 $otp = mt_rand(1000, 9999);
 
                 $sql_accept = $this->db->query(
-                    "UPDATE bookingdetails SET accept_reject='$accept_reject',assigned_for='$driver_id',start_time='$start_time',start_otp='$otp',otp_status='1' WHERE id = " . $booking_id
+                    "UPDATE bookingdetails SET accept_reject='$accept_reject',assigned_for='$driver_id',start_time='$start_time',start_otp='$otp',otp_status='1'
+                    WHERE id = $booking_id AND assigned_for = '$driver_id' AND accept_reject = 1 AND IFNULL(otp_status, 0) <> 1
+                    AND status NOT IN ('Cancelled', 'complete')"
                 );
+
+                // The customer cancelled, or a second tap started the ride, since the check above
+                if (!$sql_accept || $this->db->affected_rows() == 0) {
+                    $current = $this->db->select('status, accept_reject')->where('id', $booking_id)->get('bookingdetails')->row();
+                    $cancelled = $current && ($current->status == 'Cancelled' || in_array($current->accept_reject, [4, 5]));
+                    $this->response([
+                        'status' => false,
+                        'message' => !$sql_accept ? 'Server Error' : ($cancelled ? 'Ride already cancelled' : 'Already Start Ride'),
+                    ], REST_Controller::HTTP_OK);
+                    return;
+                }
 
                 $uploaded_images = [];
 
@@ -10423,6 +10604,11 @@ class Payment extends REST_Controller
                         foreach ($_FILES['ride_start_images']['tmp_name'] as $key => $tmp_name) {
 
                             $filename = $_FILES['ride_start_images']['name'][$key];
+
+                            if (!$this->is_image_upload($tmp_name, $filename)) {
+                                error_log("[UPLOAD_REJECTED] File is not an image for booking $booking_id");
+                                continue;
+                            }
                             $ext = pathinfo($filename, PATHINFO_EXTENSION);
 
                             $new_filename = 'ride_' . $booking_id . '_' . time() . '_' . $key . '.' . $ext;
@@ -10474,7 +10660,7 @@ class Payment extends REST_Controller
                     //     'channelId' => 'high_importance_channel',
                     // ),
                 );
-                send_notification($fcmMsg, $fcm_ids, $driver_data);
+                send_notification($fcmMsg, $fcm_ids, ['booking_id' => $booking_id]);
                 date_default_timezone_set("Asia/Calcutta");
                 $added_notify_date = date("Y-m-d H:i:s");
 
@@ -10482,6 +10668,7 @@ class Payment extends REST_Controller
                     'title' => 'Start Ride',
                     'message' => $message,
                     'user_id' => $userId,
+                    'booking_id' => $booking_id,
                     'added_notify_date' => $added_notify_date,
                 );
                 $this->db->insert('notification_message', $notify_data);
@@ -10708,9 +10895,9 @@ class Payment extends REST_Controller
     public function joining_incentive_list_post()
     {
 
-        $type = $this->post('type');
+        $type = (int) $this->post('type');
 
-        $driver_id = $this->post('driver_id');
+        $driver_id = (int) $this->post('driver_id');
 
         $sql = "Select * from incentive_add where type=$type and FIND_IN_SET('$driver_id',driver_id )";
         $query = $this->db->query($sql);
@@ -11137,7 +11324,7 @@ class Payment extends REST_Controller
         // $this->db->where('status', 1);
         // $response = $this->db->select('*')->get('promocode')->result_array();
 
-        $driver_id = $this->post('driver_id');
+        $driver_id = (int) $this->post('driver_id');
         $type = $this->post('type');
 
         if ($type == '1') {
@@ -12927,7 +13114,7 @@ class Payment extends REST_Controller
         // $this->db->where('status', 1);
         // $response = $this->db->select('*')->get('promocode')->result_array();
 
-        $driver_id = $this->post('driver_id');
+        $driver_id = (int) $this->post('driver_id');
         $type = $this->post('type');
 
         if ($type == '1') {
@@ -12973,10 +13160,10 @@ class Payment extends REST_Controller
     public function pickup_user_post()
     {
 
-        $booking_id = $this->post('booking_id');
+        $booking_id = (int) $this->post('booking_id');
         $accept_reject = $this->post('accept_reject');
-        $driver_id = $this->post('driver_id');
-        $user_id = $this->post('user_id');
+        $driver_id = (int) $this->post('driver_id');
+        $user_id = (int) $this->post('user_id');
         $otp = $this->post('otp');
         if (empty($booking_id)) {
 
@@ -12992,6 +13179,14 @@ class Payment extends REST_Controller
             $sql_driver = "Select * from sharing_rides where booking_id=$booking_id and user_id=$user_id";
             $query_driver = $this->db->query($sql_driver);
             $booking_data = $query_driver->row();
+
+            if (empty($booking_data)) {
+                $this->response([
+                    'status' => false,
+                    'message' => 'Booking Not Found',
+                ], REST_Controller::HTTP_OK);
+                return;
+            }
 
             $booking_otp = $booking_data->otp;
 
@@ -13085,7 +13280,7 @@ class Payment extends REST_Controller
     public function all_amount_pending_driver_post()
     {
 
-        $driver_id = $this->post('driver_id');
+        $driver_id = (int) $this->post('driver_id');
         $type = $this->post('type');
 
         if ($type == 'pending') {
@@ -13311,33 +13506,43 @@ class Payment extends REST_Controller
 
     public function driver_sos_contact_post()
     {
-
-        $user_id = $this->post('user_id');
-        $lat = $this->post('lat');
-        $long = $this->post('long');
-        $address = $this->post('address');
-
-
-
-        $this->response([
-            'status' => true,
-            'message' => "SOS message sent",
-            'data' => [],
-        ], REST_Controller::HTTP_OK);
+        $this->send_sos('driver');
     }
 
     public function user_sos_contact_post()
     {
-        $user_id = $this->post('user_id');
-        $lat = $this->post('lat');
-        $long = $this->post('long');
-        $address = $this->post('address');
+        $this->send_sos('passenger');
+    }
+
+    // The app shows only "message", so it must say what really happened
+    private function send_sos($user_type)
+    {
+        try {
+            $this->load->model('Sos_model');
+            $result = $this->Sos_model->trigger_sos($this->post('user_id'), $user_type, null, [
+                'lat' => $this->post('lat'),
+                'lng' => $this->post('long'),
+                'address' => $this->post('address'),
+            ]);
+        } catch (Throwable $e) {
+            error_log('SOS failed: ' . $e->getMessage());
+            $result = null;
+        }
+
         $this->response([
-            'status' => true,
-            'message' => "SOS message sent",
-            'data' => [],
+            'status' => $result ? $result['sent'] : false,
+            'message' => $result ? $result['message'] : 'SOS alert could NOT be sent. Call your local emergency number now.',
+            'data' => $result ? [[
+                'alert_id' => $result['log_id'],
+                'duplicate' => $result['duplicate'],
+                'location_available' => $result['location_available'],
+                'contacts_total' => $result['contacts_total'],
+                'contacts_reached' => $result['contacts_reached'],
+                'admin_alerted' => $result['admin_alerted'],
+            ]] : [],
         ], REST_Controller::HTTP_OK);
     }
+
     public function update_driver_location_post()
     {
         $booking_id = $this->post('booking_id');

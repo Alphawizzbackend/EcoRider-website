@@ -91,10 +91,10 @@ define('IMAGE_URL','http://15.206.103.57/MainMenu/');
 define('SITE_NAME', 'MainMenu');
 define('SITE_EMAIL', 'donotreply@mainmenu.com');
 define('PROTOCOL', 'smtp');       // mail, sendmail, smtp
-define('SMTP_HOST','ssl://smtp.googlemail.com');   // your smtp host e.g. smtp.gmail.com
+define('SMTP_HOST',(string) getenv('MAIL_SMTP_HOST'));   // your smtp host e.g. smtp.gmail.com
 define('SMTP_PORT','465');          // your smtp port e.g. 25, 587
 define('SMTP_CRYPTO','tls');          // your smtp port e.g. 25, 587
-define('SMTP_USER','saakshi1121@gmail.com');		// your smtp user 
-define('SMTP_PASS','saakshi@123');  // your smtp password
+define('SMTP_USER',(string) getenv('MAIL_SMTP_USER'));		// your smtp user 
+define('SMTP_PASS',(string) getenv('MAIL_SMTP_PASS'));  // your smtp password
 define('MAIL_PATH','/usr/sbin/sendmail');  
 

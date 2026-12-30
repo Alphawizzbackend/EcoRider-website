@@ -142,7 +142,7 @@
 
 <!--   <script src="<?php echo base_url(); ?>assets/js/validation.js"></script> -->
 <?php include "includes/admin-footer.php";  ?>
-<script src="https://alphawizztest.tk/TAXI_APP/assets/plugins/styleswitcher/jQuery.style.switcher.js"></script>
+<script src="<?php echo base_url(); ?>assets/plugins/styleswitcher/jQuery.style.switcher.js"></script>
 <script>
     $(document).on('click', " .delete", function() {
         var r = confirm("Are you sure want to delete the Faq ");

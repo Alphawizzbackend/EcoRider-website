@@ -7,13 +7,13 @@
    <!-- ============================================================== -->
    <div class="row page-titles">
       <div class="col-md-5 align-self-center">
-         <h3 class="text-themecolor">Vehicle Type</h3>
+         <h3 class="text-themecolor">Trip Type</h3>
       </div>
       <div class="col-md-7 align-self-center">
          <ol class="breadcrumb">
             <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-            <li class="breadcrumb-item">Cabs</li>
-            <li class="breadcrumb-item active">Add cab</li>
+            <li class="breadcrumb-item">Trip Type</li>
+            <li class="breadcrumb-item active">Trip Type List</li>
          </ol>
       </div>
       <div class="">
@@ -93,51 +93,34 @@
          <div class="col-12 bottom_pagination">
             <div class="card">
                <div class="card-body">
-                  <div class="table-responsive m-t-40">
-                     <table id="example232" class="display nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
-                        <thead>
-                           <tr>
-                              <th>S.No</th>
-                              <th>Type</th>
-                              <th>Image</th>
-                              <th>Action</th>
-                           </tr>
-                        </thead>
-                        <tbody>
-                           <?php
-                           $trip_types = $this->db->get('trip_types')->result();
-                           if (!empty($trip_types)) {
-                              $i = 1;
-                              foreach ($trip_types as $trip) { ?>
-                                 <tr id="tr_<?php echo $trip->id; ?>">
-                                    <td><?php echo $i++; ?></td>
-                                    <td><?php echo htmlspecialchars($trip->type); ?></td>
-                                    <td>
-                                       <?php if (!empty($trip->image)) { ?>
-                                          <img src="<?php echo base_url($trip->image); ?>" style="max-height: 60px;">
-                                       <?php } else {
-                                          echo 'No Image';
-                                       } ?>
-                                    </td>
-                                    <td>
-                                       <a title="Edit" href="<?php echo base_url('admin/edit_trip_type/' . $trip->id); ?>">
-                                          <i class="fa fa-pencil-square-o"></i>
-                                       </a>
-                                       &nbsp;&nbsp;
-                                       <!-- <a title="Delete" href="<?php echo base_url('admin/delete_car_model/' . $trip->id); ?>"
-                                          onclick="return confirm('Are you sure you want to delete this item?')">
-                                          <i class="fa fa-trash-o"></i>
-                                       </a> -->
-                                    </td>
-                                 </tr>
-                              <?php }
-                           } else { ?>
-                              <tr>
-                                 <td colspan="4" class="text-center">No data available.</td>
-                              </tr>
-                           <?php } ?>
-                        </tbody>
-                     </table>
+                  <div><?php $this->load->view('partials/list_filter', array('list' => $list)); ?>
+<div class="table-responsive">
+<table id="tripTypeList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
+<thead>
+<tr>
+<th>ID</th>
+<th>Type</th>
+<th>Image</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<?php foreach ($list['rows'] as $row1) { ?>
+<tr id="tr_<?= (int) $row1['id'] ?>">
+<td class="center"><?= Admin_list::e($row1['id']) ?></td>
+<td class="center"><?= Admin_list::e($row1['type']) ?></td>
+<td><?php if (!empty($row1['image'])) { ?><img src="<?= Admin_list::e(base_url($row1['image'])) ?>" style="max-height: 60px;" alt=""><?php } else { ?>No Image<?php } ?></td>
+<td><a title="Edit" href="<?= base_url('admin/edit_trip_type/' . (int) $row1['id']) ?>"><i class="fa fa-pencil-square-o"></i></a></td>
+</tr>
+<?php }
+if (!$list['rows']) { ?>
+<tr><td colspan="4" class="text-center">No records match.</td></tr>
+<?php } ?>
+</tbody>
+</table>
+</div>
+<?php $this->load->view('partials/list_pager', array('list' => $list)); ?>
+
                   </div>
                </div>
             </div>
@@ -156,7 +139,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/sweetalert/1.1.3/sweetalert.min.js"></script>
 
 <script>
-   $(document).on('click', "#example23 .delete", function() {
+   $(document).on('click', "#tripTypeList .delete", function() {
       var r = confirm("Are you sure want to delete the driver details ");
       if (r == true) {
          var th = $(this);

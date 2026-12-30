@@ -129,7 +129,7 @@
                <!-- /.login-box -->
             </div>
             <!--   <div class="row">
-               <marquee><img src="https://alphawizztest.tk/TAXI_APP/upload/taxibottom.png" height="80"></marquee>
+               <marquee><img src="<?php echo base_url(); ?>upload/taxibottom.png" height="80"></marquee>
                
                </div> -->
          </div>
@@ -167,7 +167,10 @@
            
          	$(".atest2").show();
          	console.log(result);
-         	if(result==1){
+         	if(result==2){
+         		$(".atest2").html('<div class="alert alert-danger">Too many attempts. Please try again after 15 minutes.</div>');
+         	}
+         	else if(result==1){
          		$(".atest2").html('<div class="alert alert-danger">Login Failed</div>');
          		setTimeout(function(){$(".atest2").hide(); }, 3000);
          

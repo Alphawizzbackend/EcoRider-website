@@ -170,43 +170,66 @@ $("#save_details").click(function(){
 
 
 } });
-// forgot password start
+// forgot password: 1. send an OTP, 2. check it, 3. set the new password. All checks are done by the API.
 
  $(document).ready(function(){
 
- $("#land_logforget").click(function(event){	
+	var step = 1, identifier = '', resetToken = '', busy = false;
 
-	 event.preventDefault();	 
-     $.ajax({
-             type: "POST",
+	function show(newStep, message) {
+		step = newStep;
+		$('#femail').prop('readonly', step > 1);
+		$('.forgot_step2').toggle(step == 2);
+		$('.forgot_step3').toggle(step == 3);
+		$('#forgot_restart').toggle(step == 2 || step == 3);
+		$('#land_logforget').toggle(step < 4).text(['Send OTP', 'Verify OTP', 'Change Password'][step - 1]);
+		$('.errormsgdown').text(message);
+	}
 
-             url: base_url+"callmycab/Forget_Password",
-			 
-            data: 'email='+$("#femail").val(), 
-           success:function(data){
-                   console.log(data);
-                   data = $.trim(data);
-				  
-				  if(data == 'loggedIn'){
-					   
-					   var error = '<div class="errormsgdown">Please check your mail for new password </div>';
-					$('.errormsgdown').html(error);
-					
-				}else if(data == 'No'){
-					 var error = '<div class="errormsgdown">Sorry you have entered wrong information </div>';
-					$('.errormsgdown').html(error);
-					
-				   }else {
-					 var error = '<div class="errormsgdown">Sorry you have entered wrong information </div>';
-					$('.errormsgdown').html(error);
-					
-				   }
-				   
-                       									
-						}						
-                            });
-                 });
-    });
+	function call(endpoint, data, done) {
+		if (busy) return;
+		busy = true;
+		$('.errormsgdown').text('Please wait...');
+		$.ajax({ type: 'POST', url: base_url + 'api/authentication/' + endpoint, data: data, dataType: 'json' })
+			.always(function(){ busy = false; })
+			.done(function(res){
+				if (res.status === true) {
+					done(res);
+				} else {
+					show(res.expired ? 1 : step, res.message || 'Something went wrong. Please try again.');
+				}
+			})
+			.fail(function(){ $('.errormsgdown').text('Something went wrong. Please try again.'); });
+	}
+
+	$('#forgot_form').on('submit', function(event){ event.preventDefault(); $('#land_logforget').click(); });
+
+	$('#forgot_restart').click(function(event){
+		event.preventDefault();
+		resetToken = '';
+		$('#forgot_otp, #forgot_password, #forgot_confirm').val('');
+		show(1, '');
+	});
+
+	$('#land_logforget').click(function(event){
+		event.preventDefault();
+		if (step == 1) {
+			identifier = $.trim($('#femail').val());
+			call('forgot_password_send_otp', { identifier: identifier }, function(res){ show(2, res.message); });
+		} else if (step == 2) {
+			call('forgot_password_verify_otp', { identifier: identifier, otp: $.trim($('#forgot_otp').val()) }, function(res){
+				resetToken = res.reset_token;
+				show(3, res.message);
+			});
+		} else {
+			call('apiForgotPassword', { reset_token: resetToken, password: $('#forgot_password').val(), confirm_password: $('#forgot_confirm').val() }, function(res){
+				resetToken = '';
+				$('#forgot_otp, #forgot_password, #forgot_confirm').val('');
+				show(4, res.message);
+			});
+		}
+	});
+ });
 
 
 
@@ -2060,6 +2083,7 @@ $('#save_chng_psw').on('click',function(){
 					$('#current_psw').show();
 			    setTimeout(function(){ $('#current_psw').hide();}, 3000);
 				}else{
+					if (data && data != 'failed') $('#error_psw').text(data); // why the new password was refused
 					$('#error_psw').show();
 			    setTimeout(function(){ $('#error_psw').hide();}, 3000);
 				}
@@ -2528,5 +2552,11 @@ $("#driver_reg").on('click',function(){
 		 });
 	//}
 });
- 
 
+/* Pages that the website no longer offers answer with 410 and a text for the visitor. */
+$(document).ajaxError(function(event, xhr){
+	if (xhr.status === 410) {
+		$('.loader').hide();
+		alert(xhr.responseText);
+	}
+});

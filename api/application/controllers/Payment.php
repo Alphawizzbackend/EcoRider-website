@@ -12,6 +12,27 @@ require APPPATH . 'libraries/REST_Controller.php';
 class Payment extends REST_Controller
 {
 
+    // Ride rows are joined with the account tables: passwords and login OTPs must not reach the apps
+    public function response($data = NULL, $http_code = NULL)
+    {
+        parent::response($this->hide_private_fields($data), $http_code);
+    }
+
+    private function hide_private_fields($data)
+    {
+        if (is_array($data) || is_object($data)) {
+            foreach ($data as $key => &$value) {
+                if (is_array($value) || is_object($value)) {
+                    $value = $this->hide_private_fields($value);
+                } else if (in_array($key, ['password', 'new_password', 'otp'], true)) {
+                    $value = '';
+                }
+            }
+            unset($value);
+        }
+        return $data;
+    }
+
     public function __construct()
     {
 
@@ -3158,6 +3179,24 @@ class Payment extends REST_Controller
 
 
 
+    // Why the customer cannot cancel this booking, or '' when it can be cancelled
+    private function cancel_problem($booking)
+    {
+        $status = strtolower(trim((string) $booking['status']));
+        $state = (string) $booking['accept_reject'];
+        if ($status === 'complete' || $state === '3') {
+            return 'This booking is already completed';
+        }
+        if ($status === 'cancelled' || $state === '4') {
+            return 'This booking is already cancelled';
+        }
+        // 6 = the driver started the ride with the customer's OTP
+        if ($state === '6') {
+            return 'This ride has already started and cannot be cancelled';
+        }
+        return '';
+    }
+
     public function cancel_booking_post()
     {
     $booking_id = $this->post('booking_id');
@@ -3180,11 +3219,21 @@ class Payment extends REST_Controller
     }
 
     // Clean the reason input
-    $reason = preg_replace('/[^a-zA-Z0-9_ -]/s', '', $reason);
+    $reason = substr(preg_replace('/[^a-zA-Z0-9_ -]/s', '', $reason), 0, 350);
+
+    // Only the customer who made the booking may cancel it. Somebody else's booking gets the same answer as an unknown one.
+    $request_user_id = (int) $this->post('user_id');
+    if ($request_user_id <= 0) {
+        $this->response([
+            'status' => false,
+            'message' => 'User Id Required',
+        ], REST_Controller::HTTP_OK);
+        return;
+    }
 
     // Fetch booking details
-    $booking_details = $this->dynamic_model->getdatafromtable('bookingdetails', array("uneaque_id" => $booking_id));
-    if (empty($booking_details)) {
+    $booking_details = $this->dynamic_model->getdatafromtable('bookingdetails', array("uneaque_id" => (string) $booking_id));
+    if (empty($booking_details) || (int) $booking_details[0]['user_id'] !== $request_user_id) {
         $this->response([
             'status' => false,
             'message' => 'Invalid Booking ID',
@@ -3192,16 +3241,87 @@ class Payment extends REST_Controller
         return;
     }
 
-    $driver_id = $booking_details[0]['assigned_for'];
+    $problem = $this->cancel_problem($booking_details[0]);
+    if ($problem !== '') {
+        $this->response([
+            'status' => false,
+            'message' => $problem,
+        ], REST_Controller::HTTP_OK);
+        return;
+    }
+
+    $driver_id = $booking_details[0]['assigned_for'] ?: $booking_details[0]['driver_id'];
 
     // Cancel the ride: update status, clear driver, log reason
-    $this->db->where('uneaque_id', $booking_id);
+    $this->db->trans_start();
+    $this->db->where('id', $booking_details[0]['id']);
+    $this->db->where('user_id', $request_user_id);
+    $this->db->where_not_in('status', ['Cancelled', 'complete']);
+    $this->db->where_not_in('accept_reject', [3, 4, 6]);
     $this->db->update('bookingdetails', [
         'status' => 'Cancelled',
         'accept_reject' => '4',
         'assigned_for' => '',
         'reason' => $reason
     ]);
+
+    // Give back what this booking took from the wallet (same rule and history rows as cancel_ride)
+    $user_id = $booking_details[0]['user_id'];
+    $refund_amount = !empty($booking_details[0]['is_wallet_used'])
+        ? (float) $booking_details[0]['wallet_amount_used'] - (float) $booking_details[0]['cancel_charge'] : 0;
+
+    $cancelled = $this->db->affected_rows() > 0;
+    if ($cancelled) {
+        $this->load->model('promo_model');
+        $this->promo_model->release($booking_details[0]);
+    }
+    if ($cancelled && $refund_amount > 0) {
+        $user_data = $this->db->get_where('userdetails', ['id' => $user_id])->row_array();
+        $current_wallet = (float) ($user_data['wallet_amount'] ?? 0);
+
+        $this->db->set('wallet_amount', 'wallet_amount + ' . $refund_amount, false)->where('id', $user_id)->update('userdetails');
+
+        $this->db->insert('wallet_transactions_log', [
+            'user_id' => $user_id,
+            'transaction_type' => 'credit',
+            'amount' => $refund_amount,
+            'description' => 'Ride Cancellation Refund - Booking ID: ' . $booking_id,
+            'wallet_balance_before' => $current_wallet,
+            'wallet_balance_after' => $current_wallet + $refund_amount,
+            'created_at' => date('Y-m-d H:i:s')
+        ]);
+
+        $this->db->insert('user_wallet_transactions', [
+            'user_id' => $user_id,
+            'amount' => $refund_amount,
+            'transaction_id' => 'cancel_ride_refund Trip-id-' . $booking_id,
+            'sign' => '+',
+            'created_at' => date('Y-m-d H:i:s'),
+        ]);
+    }
+    $this->db->trans_complete();
+
+    if ($this->db->trans_status() === false) {
+        $this->response([
+            'status' => false,
+            'message' => 'Unable to cancel the ride, please try again',
+        ], REST_Controller::HTTP_OK);
+        return;
+    }
+
+    // The driver started, finished or cancelled the ride a moment earlier: nothing was changed, so do not report success
+    if (!$cancelled) {
+        $current = $this->db->where('id', $booking_details[0]['id'])->get('bookingdetails')->row_array();
+        $this->response([
+            'status' => false,
+            'message' => ($current ? $this->cancel_problem($current) : '') ?: 'Unable to cancel the ride, please try again',
+        ], REST_Controller::HTTP_OK);
+        return;
+    }
+
+    // Money paid online goes back through Razorpay, never to the wallet
+    $this->load->library('razorpay_service');
+    $this->razorpay_service->refund_booking($booking_details[0], (float) $booking_details[0]['cancel_charge']);
 
     // Notify the driver if assigned
     if (!empty($driver_id)) {
@@ -3216,12 +3336,17 @@ class Payment extends REST_Controller
                 'channelId' => 'high_importance_channel',
                 ),
             );
-            $this->send_notification_new($fcmMsg, $driver_data->device_id, $driver_data);
+            if (!empty($driver_data->device_id)) {
+                send_notification($fcmMsg, array(array($driver_data->device_id)), array('booking_id' => $booking_id));
+            }
 
             $this->db->insert('notification_message', [
                 'title' => 'Booking Cancelled',
                 'message' => 'Booking cancelled by user',
                 'driver_id' => $driver_id,
+                'booking_id' => $booking_details[0]['id'],
+                'read_unread' => '0',
+                'delete_status' => '0',
                 'added_notify_date' => date("Y-m-d H:i:s"),
             ]);
         }
@@ -5906,15 +6031,27 @@ class Payment extends REST_Controller
 
         //else{
 
-            if ($driver_id != '' && $user_id != '' && $rating != '' && $comment != '' && $booking_id != '') {
+            if ($user_id != '' && $rating != '' && $booking_id != '') {
 
-                //print_r($review_data);die;
-                
-                if ($this->Products_Model->Post_User_Reviews($review_data) == 1) {
+                // The rules (own completed ride, 1 to 5 stars, one review per booking) are in the model.
+                // The driver is taken from the booking, not from the request.
+                $review_status = $this->Products_Model->add_ride_review($review_data);
 
-                    $sql_driver = "Select * from driver_details where id=$driver_id";
-                    $query_driver = $this->db->query($sql_driver);
-                    $driver_data = $query_driver->row();
+                if (is_string($review_status)) {
+                    return $this->response([
+                        'status' => false,
+                        'message' => $review_status,
+                    ], REST_Controller::HTTP_OK);
+                }
+
+                $driver_data = $this->db->get_where('driver_details', ['id' => $review_data['driver_id']])->row();
+                $rating = $review_data['rating'];
+                $comment = $review_data['comment'];
+
+                if ($review_status == 1 && !$driver_data) {
+
+                    $this->response(['status' => true, 'message' => 'Review Inserted.'], REST_Controller::HTTP_OK);
+                } else if ($review_status == 1) {
 
                     $user_name = $driver_data->user_name;
                     $phone = $driver_data->phone;
@@ -5922,7 +6059,7 @@ class Payment extends REST_Controller
                     $msg = "Hello $user_name You Have New Review Message";
                     $fcmMsg = array(
                         'title' => $msg,
-                        'body' => $review_data,
+                        'body' => "Rating: $rating. $comment",
                         'android' => array(
                             'channelId' => 'high_importance_channel',
                             'importance' => 'high',
@@ -5940,13 +6077,14 @@ class Payment extends REST_Controller
                         'message' => 'Review Inserted.',
 
                     ], REST_Controller::HTTP_OK);
-                } else if ($this->Products_Model->Post_User_Reviews($review_data) == 2) {
+                } else if ($review_status == 2) {
 
                     $this->response([
 
                         'status' => true,
 
-                        'message' => 'Review Updated.',
+                        // The same review sent again, for example after a lost connection
+                        'message' => 'Review Inserted.',
 
                     ], REST_Controller::HTTP_OK);
                 } else {
@@ -6254,8 +6392,8 @@ class Payment extends REST_Controller
             ], REST_Controller::HTTP_OK);
         } else {
 
-            $sql = "select * from  ride_cancel_reason where user_type='$type'";
-            $query = $this->db->query($sql);
+            $sql = "select * from  ride_cancel_reason where user_type=?";
+            $query = $this->db->query($sql, [$type]);
             $data = $query->result_array();
             if (!empty($data)) {
                 $this->response([
@@ -7614,7 +7752,7 @@ class Payment extends REST_Controller
         if (!empty($data)) {
             $this->response([
                 'status' => true,
-                'message' => "Complete Ride $minimum_booking_reffer get Refferal And Amount  $refferal_amount",
+                'message' => "Complete $minimum_booking_reffer rides to get a referral amount of ₹$refferal_amount",
                 'data' => $data,
 
             ], REST_Controller::HTTP_OK);
@@ -8302,77 +8440,20 @@ class Payment extends REST_Controller
 
     public function get_promo_code_post()
     {
-        // $this->db->where('status', 1);
-        // $response = $this->db->select('*')->get('promocode')->result_array();
-
-        // $vehicle_type = $this->post('vehicle_type');
-        $user_id = $this->post('user_id');
-
-        $today_date = date("Y-m-d");
-        $this->db->select('*');
-
-        $this->db->from('promocode');
-
-        // $this->db->where('vehicle_type', $vehicle_type);
-        $this->db->where('find_in_set("' . $user_id . '", promocode.user_id) <> 0');
-
-        $this->db->where('status', 1);
-
-        $this->db->where("promocode.enddate >=", $today_date);
-        $data = $this->db->get()->result_array();
-
-    //    print_r($data);die;
+        $this->load->model('promo_model');
         $promo_code = [];
-        if(!empty($data))
-        {   
-            for ($i=0; $i <count($data) ; $i++) { 
-                $respon = $this->db->select('pc.*,count(o.id) as promo_used_counter ,( SELECT count(user_id) from bookingdetails where   promo_code ="' .$data[$i]['promocode'] . '") 
-                as user_promo_usage_counter ')
-                    ->join('bookingdetails o', 'o.promo_code=pc.promocode', 'left')
-                    ->where(['pc.promocode' => $data[$i]['promocode'] , 'pc.status' => '1', ' startdate <= ' => date('Y-m-d'), '  enddate >= ' => date('Y-m-d')])
-                    ->where('find_in_set("' . $user_id . '", pc.user_id) <> 0')
-                    ->having('user_promo_usage_counter < pc.no_users')
-                    ->get('promocode pc')->row_array();
-
-                    
-                if(!empty($respon)) {
-                    $promo_code[] = $respon;
-                }
-
-            }
-            if(!empty($promo_code))
-            {
-
-
-                $this->response([
-                    'status' => true,
-                    'message' => 'Promo code lists',
-                    'data' => $promo_code,
-
-                ], REST_Controller::HTTP_OK);
-            }
-            else
-            {
-                $this->response([
-                    'status' => true,
-                    'message' => 'No promo code found',
-                    'data' => [],
-        
-                ], REST_Controller::HTTP_OK);
-            }
-    }
-         else
-         {
-            $this->response([
-                'status' => true,
-                'message' => 'No promo code found',
-                'data' => [],
-     
-            ], REST_Controller::HTTP_OK);
-         }
-    
-   
-        
+        foreach ($this->promo_model->available((int) $this->post('user_id')) as $promo) {
+            // The app shows these; the list of other customers is nobody's business
+            $promo['user_id'] = '';
+            $promo['promo_used_counter'] = (string) (int) $promo['used_count'];
+            $promo['user_promo_usage_counter'] = (string) (int) $promo['used_count'];
+            $promo_code[] = $promo;
+        }
+        $this->response([
+            'status' => true,
+            'message' => $promo_code ? 'Promo code lists' : 'No promo code found',
+            'data' => $promo_code,
+        ], REST_Controller::HTTP_OK);
 
         // if (!empty($data1)) {
         //     $this->response([
@@ -9697,89 +9778,32 @@ class Payment extends REST_Controller
     //     }
     // }
 
+    // Shows the price with a promo code. Nothing is counted here: the code counts as used when the booking is saved.
     public function apply_promo_code_post()
     {
-        $promo_code_input = $this->post('promo_code');
-        $user_id = $this->post('user_id');
-        $final_total = $this->post('final_total');
-    
-        $promo_code = $this->db->select('*')
-            ->where([
-                'pc.promocode' => $promo_code_input,
-                'enddate >=' => date('Y-m-d')
-            ])
-            ->get('promocode pc')
-            ->row_array();
-    
-        if (!$promo_code) {
+        $user_id = (int) $this->post('user_id');
+        $final_total = (float) $this->post('final_total');
+
+        $this->load->model('promo_model');
+        $promo = $this->promo_model->running($this->post('promo_code'));
+        $problem = $this->promo_model->problem($promo, $user_id, $final_total);
+        if ($problem !== '') {
             $this->response([
                 'status' => false,
-                'message' => 'Invalid or expired promo code.',
+                'message' => $problem,
                 'data' => []
             ], REST_Controller::HTTP_OK);
             return;
         }
-    
-        if ($promo_code['used_count'] >= $promo_code['no_users']) {
-            $this->response([
-                'status' => false,
-                'message' => 'Promo code usage limit reached.',
-                'data' => []
-            ], REST_Controller::HTTP_OK);
-            return;
-        }
-    
-        $min_order_amount = $promo_code['min_order_amount'];
-        $max_order_amount = $promo_code['max_order_amount'];
-        $amount = $promo_code['amount'];
-    
-        if ($min_order_amount > $final_total) {
-            $this->response([
-                'status' => false,
-                'message' => 'Not applicable. Minimum order amount is ' . $min_order_amount,
-                'data' => []
-            ], REST_Controller::HTTP_OK);
-            return;
-        }
-    
-        if ($amount > $final_total) {
-            $this->response([
-                'status' => false,
-                'message' => 'Not applicable. Order amount must be greater than discount amount.',
-                'data' => []
-            ], REST_Controller::HTTP_OK);
-            return;
-        }
-    
-        if ($promo_code['type'] == 'Percentage') {
-            if ($max_order_amount < $final_total) {
-                $this->response([
-                    'status' => false,
-                    'message' => 'Max applicable order amount is ' . $max_order_amount,
-                    'data' => []
-                ], REST_Controller::HTTP_OK);
-                return;
-            }
-    
-            $promo_code_discount = floatval($final_total * $promo_code['amount'] / 100);
-        } else {
-            $promo_code_discount = $promo_code['amount'];
-        }
-    
-        $total = floatval($final_total) - $promo_code_discount;
-    
-        $this->db->set('used_count', 'used_count+1', FALSE)
-                 ->where('id', $promo_code['id'])
-                 ->update('promocode');
-    
+
+        $discount = $this->promo_model->discount($promo, $final_total);
         $this->response([
             'status' => true,
             'message' => 'Promo code applied successfully.',
-            'final_total' => (string)round($total, 2),
-            'discount' => (string)round($promo_code_discount, 2)
+            'final_total' => (string) round($final_total - $discount, 2),
+            'discount' => (string) $discount
         ], REST_Controller::HTTP_OK);
     }
-    
 
     public function validate_promo_code5_post()
     {
@@ -11159,7 +11183,18 @@ public function all_amount_pending_driver_post()
 
     public function user_get_widrwwal_post()
     {
-        $user_id = strip_tags($this->post("user_id"));
+        $user_id = (int) $this->post("user_id");
+
+        // Driver rows have user_id 0, so 0 must never match
+        if ($user_id <= 0) {
+            return $this->response(
+                [
+                    "status" => false,
+                    "message" => "Not Found",
+                ],
+                REST_Controller::HTTP_OK
+            );
+        }
 
         $con = ["user_id" => $user_id,  ];
         $sum = $this->dynamic_model->getdatafromtable( "wallet_transaction",  $con, "sum(balance) as total"  );

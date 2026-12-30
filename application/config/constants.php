@@ -14,10 +14,10 @@
 |
 */
 define('ANDROID_PUSH_SERVER_URL', 'https://fcm.googleapis.com/fcm/send');
-define('ANDROID_USER_PUSH_ACCESS_KEY', 'YOUR_FCM_SERVER_KEY');
-define('ANDROID_DRIVER_PUSH_ACCESS_KEY', 'YOUR_FCM_SERVER_KEY');
+define('ANDROID_USER_PUSH_ACCESS_KEY', '');
+define('ANDROID_DRIVER_PUSH_ACCESS_KEY', '');
 
-define("APP_SECRET_KEY", "app_secret_key");
+define("APP_SECRET_KEY", (string) getenv('ECORIDER_APP_SECRET_KEY'));
 
 define('FILE_READ_MODE', 0644);
 define('FILE_WRITE_MODE', 0666);

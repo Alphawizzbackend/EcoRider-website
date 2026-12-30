@@ -25,7 +25,7 @@
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
                 <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                <li class="breadcrumb-item">DM</li>
+                <li class="breadcrumb-item">Driver Management</li>
                 <li class="breadcrumb-item active">Edit</li>
             </ol>
         </div>
@@ -40,9 +40,9 @@
                 <div class="taxi"></div>
             </div>
 
-            <?php if ($this->session->flashdata('message_name')) { ?>
+            <?php if ($this->session->flashdata('message_name1')) { ?>
                 <div class="alert alert-danger" id="selector">
-                    <strong>Danger!</strong><?= $this->session->flashdata('message_name');
+                    <strong>Error!</strong> <?= $this->session->flashdata('message_name1');
                                             ?>
                 </div>
             <?php } ?>
@@ -50,7 +50,7 @@
             <div class="col-md-12">
                 <div class="card">
                     <div class="card-body">
-                        <?php $id = $_GET['iddriver'];
+                        <?php $id = (int) $_GET['iddriver'];
                         $query = $this->db->query("SELECT * FROM  driver_details WHERE  id ='$id'");
 
                         $row = $query->row('driver_details'); ?>
@@ -108,12 +108,6 @@
                                             </div>
                                         </div>
                                     </div>
-
-                                    <div class="form-group d-none">
-                                        <label>Driver Wallet</label>
-                                        <input id="wallet_amount" name="wallet_amount" type="text" class="form-control regcom " value="<?php echo $row->wallet_amount; ?>">
-                                    </div>
-
 
                                 </div>
                                 <div class="col-md-4">
@@ -312,7 +306,7 @@
 
                                 <div class="col-md-4">
                                     <div class="form-group ">
-                                        <label>Upload Addhar Card Frant</label>
+                                        <label>Upload Aadhar Card Front</label>
                                         <input type="file" id="aadhar_card" class="form-control regcom" name="aadhar_card_f" id="carno" value="<?php echo $row->aadhar_card_f; ?>">
 
                                         <?php

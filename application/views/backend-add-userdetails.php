@@ -244,11 +244,13 @@ $(document).ready(function(){
 						$(".adminuser1").html('<p class="error">User Already Exist!!!</p>');
 						setTimeout(function(){$(".adminuser1").hide(); }, 3000);
 					}
-					if(res==0){
+					else if(res==0){
 						$(".adminuser1").focus();
 						$(".adminuser1").html('<p class="error">Sorry Error Occured!!!</p>');
 						setTimeout(function(){$(".adminuser1").hide(); }, 3000);
-					} if(res==4){
+					} else if(res==5){
+						$(".adminuser1").html('<p class="error">The password must have at least 8 characters</p>');
+					} else if(res==4){
 						$(".adminuser1").focus();
 					   $(".adminuser1").html('<p class="error">Email Already Exist!!!</p>');
 					   setTimeout(function(){$(".adminuser1").hide(); }, 3000);

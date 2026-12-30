@@ -27,9 +27,141 @@ class Admin extends CI_Controller
         $this->load->helper('url');
         $this->load->library('email');
         $this->load->helper('pagination');
+        $this->load->helper('booking_state');
+        $this->load->library('admin_list');
 
         session_start();
+
+        $this->require_admin_login();
+        $this->refuse_unsafe_request();
+        $this->refuse_unsafe_uploads();
     }
+
+    /**
+     * Another website cannot use the login of an administrator, and opening a link never deletes, approves or pays.
+     */
+    private function refuse_unsafe_request()
+    {
+        $post = $this->input->server('REQUEST_METHOD') === 'POST';
+        $origin = $this->input->server('HTTP_ORIGIN') ?: $this->input->server('HTTP_REFERER');
+        $foreign = $post && $origin && parse_url($origin, PHP_URL_HOST) !== parse_url('http://' . $this->input->server('HTTP_HOST'), PHP_URL_HOST);
+
+        $this->config->load('admin_post_actions');
+        $needs_post = in_array(strtolower($this->router->fetch_method()), $this->config->item('admin_post_actions'));
+
+        if ($foreign || ($needs_post && !$post)) {
+            if ($this->input->is_ajax_request()) {
+                set_status_header(405);
+                exit('Nothing was changed.');
+            }
+            $this->session->set_flashdata('item', array('message' => 'Nothing was changed. Please use the button on the page.', 'class' => 'error'));
+            redirect('admin/dashboard');
+        }
+    }
+
+    /**
+     * Every page and action of this controller needs a logged-in session.
+     * Roles other than "admin" only reach the shared pages below, or what permission() grants.
+     */
+    private function require_admin_login()
+    {
+        $method = strtolower($this->router->fetch_method());
+
+        if (in_array($method, array('index', 'adminlogin', 'logout', 'not_admin'))) {
+            return;
+        }
+
+        // Trusted identity is the native server-side session set at login (Model_admin::login),
+        // never the CI "username-admin"/"role-admin" cookie values, which a client can forge.
+        $admin_id = isset($_SESSION['admin_id']) ? (int) $_SESSION['admin_id'] : 0;
+        $admin = $admin_id > 0
+            ? $this->db->select('id, username, role')->where('id', $admin_id)->get('adminlogin')->row()
+            : null;
+
+        if (!$admin) {
+            if ($this->input->is_ajax_request()) {
+                set_status_header(401);
+                header('Content-Type: application/json');
+                exit(json_encode(array('error' => 'Unauthorized')));
+            }
+            redirect('admin/index');
+        }
+
+        // Re-assert identity and rights from the trusted row, so the per-page role/permission
+        // checks (which read the CI session) can no longer be driven by a forged cookie.
+        $this->session->set_userdata('username-admin', $admin->username);
+        $this->session->set_userdata('role-admin', $admin->role);
+        $perm = $this->db->select('A.page_id as pages')
+            ->from('role B')
+            ->join('role_permission A', 'B.r_id = A.role_id')
+            ->where('B.rolename', $admin->role)
+            ->get()
+            ->row();
+        $this->session->set_userdata('permission', $perm ? $perm->pages : '');
+
+        $shared = array('dashboard', 'userdashboard', 'get_dashboard_data', 'new_order', 'change_password', 'check_password', 'edit_point', 'update_point', 'driverlist', 'invoice', 'view_map');
+
+        if ($admin->role != 'admin' && !in_array($method, $shared) && $this->permission() != 'access') {
+            redirect('admin/not_admin');
+        }
+    }
+
+    /**
+     * For the role "admin" and for roles which have the page of this method.
+     */
+    private function require_page_access()
+    {
+        if ($this->session->userdata('role-admin') != 'admin' && $this->permission() != 'access') {
+            redirect('admin/not_admin');
+        }
+    }
+
+    /**
+     * Secret of the login session for forms that move money.
+     */
+    private function action_token()
+    {
+        if (empty($_SESSION['action_token'])) {
+            $_SESSION['action_token'] = bin2hex(random_bytes(16));
+        }
+
+        return $_SESSION['action_token'];
+    }
+
+    /**
+     * Money actions run only from a form of the panel: never by opening a link and never from another site.
+     */
+    private function require_action_post($back)
+    {
+        $token = (string) $this->input->post('action_token');
+        if ($this->input->server('REQUEST_METHOD') !== 'POST' || $token === '' || !hash_equals($this->action_token(), $token)) {
+            $this->session->set_flashdata('item', array('message' => 'Nothing was changed. Please use the button on this page again.', 'class' => 'error'));
+            redirect($back);
+        }
+    }
+
+    /**
+     * Uploads are stored in public folders, so only images and PDF (CSV for the driver import) are accepted.
+     */
+    private function refuse_unsafe_uploads()
+    {
+        $allowed = array('jpg', 'jpeg', 'png', 'gif', 'webp', 'ico', 'pdf');
+        if (strtolower($this->router->fetch_method()) == 'importdata') {
+            $allowed = array('csv');
+        }
+
+        foreach ($_FILES as $file) {
+            foreach ((array) $file['name'] as $name) {
+                if ($name !== '' && !in_array(strtolower(pathinfo($name, PATHINFO_EXTENSION)), $allowed)) {
+                    $message = 'File type not allowed. Please upload: ' . implode(', ', $allowed);
+                    $this->session->set_flashdata('message_name1', $message);
+                    $this->session->set_flashdata('item', array('message' => $message, 'class' => 'error'));
+                    redirect($this->input->server('HTTP_REFERER') ? $this->input->server('HTTP_REFERER') : 'admin/dashboard');
+                }
+            }
+        }
+    }
+
     public function index()
     {
         $this->load->view('admin-login');
@@ -49,7 +181,7 @@ class Admin extends CI_Controller
             $permission = $this->permission();
             //echo "<pre>"; print_r($permission); die();
             if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
-                $this->load->view('admin-dashboard');
+                $this->load->view('admin-dashboard', array('list' => $this->admin_list->run('users')));
             } else {
                 redirect('admin/not_admin');
             }
@@ -59,7 +191,20 @@ class Admin extends CI_Controller
     }
     public function logout()
     {
-        $this->session->unset_userdata('username-admin');
+        $this->session->unset_userdata(array('username-admin' => '', 'role-admin' => '', 'permission' => ''));
+        unset($_SESSION['admin_id']);
+
+        // Full native-session teardown on logout.
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            $_SESSION = array();
+            session_regenerate_id(true);
+            session_destroy();
+            if (ini_get('session.use_cookies')) {
+                $cp = session_get_cookie_params();
+                setcookie(session_name(), '', time() - 42000, $cp['path'], $cp['domain'], $cp['secure'], $cp['httponly']);
+            }
+        }
+
         //redirect('/', 'refresh');
         delete_cookie('username-admin');
         redirect('/admin', 'refresh');
@@ -75,7 +220,8 @@ class Admin extends CI_Controller
         //     'message' => 'Deleted Successfully',
         //     'class' => 'error'
         // ));
-        $this->session->set_flashdata('message_name', 'Deleted Successfully');
+        $texts = array(1 => 'Deleted Successfully', 2 => 'The personal data was deleted. The rides and payments are kept under "Deleted user".');
+        $this->session->set_flashdata('message_name', isset($texts[$user]) ? $texts[$user] : 'Not deleted. Please try again.');
         redirect('admin/userlist');
         // print_r($res);
         // echo $user;
@@ -140,8 +286,10 @@ class Admin extends CI_Controller
         $data = $_POST;
         unset($data['Save']);
 
-        $data['password'] = md5($this->input->post('password'));
-        $data['new_password'] = $this->input->post('password');
+        // Only a hash is stored, never the password itself
+        unset($data['new_password']);
+        $password = (string) $this->input->post('password');
+        $data['password'] = $password === '' ? null : password_hash($password, PASSWORD_DEFAULT);
 
         $uploads_dir = './upload/customer_profiles';
 
@@ -424,144 +572,14 @@ class Admin extends CI_Controller
 
     public function pointview()
     {
-        date_default_timezone_set("Asia/Calcutta");
+        $this->require_page_access();
 
-        $sql = "
-            SELECT 
-                b.*, 
-                u.id as user_id, 
-                u.username, 
-                u.wallet_amount, 
-                u.device_id
-            FROM bookingdetails b
-            JOIN userdetails u ON u.id = b.user_id
-            WHERE b.accept_reject = 0
-            AND (b.driver_id IS NULL OR b.driver_id = '' OR b.driver_id = '0')
-            AND b.status = 'Processing'
-            AND ADDTIME(b.booking_time, '00:10:00') <= CURTIME()
-            ORDER BY b.id DESC
-            LIMIT 100
-        ";
-
-        $query = $this->db->query($sql);
-        $bookings = $query->result();
-
-        $date = date('Y-m-d H:i:s');
-
-        foreach ($bookings as $book) {
-
-            $payment_media = strtolower(trim($book->payment_media ?? ''));
-
-            $wallet_used = floatval($book->wallet_amount_used ?? 0);
-            if ($wallet_used <= 0) {
-                $wallet_used = floatval($book->wallet_bal_used ?? 0);
-            }
-
-            $online_amount = floatval($book->online_amount ?? 0);
-            $paid_amount = floatval($book->paid_amount ?? 0);
-
-            $refund_amount = 0;
-
-            if ($payment_media == 'cash') {
-                $refund_amount = 0;
-            } elseif ($payment_media == 'wallet' || $payment_media == 'wallet_payment') {
-                $refund_amount = $wallet_used;
-            } elseif ($payment_media == 'razorpay' || $payment_media == 'online') {
-                $refund_amount = $online_amount > 0 ? $online_amount : $paid_amount;
-            } else {
-                $refund_amount = $wallet_used + $online_amount + $paid_amount;
-            }
-
-            $this->db->trans_start();
-
-            if ($refund_amount > 0) {
-
-                $refund_txn_id = 'auto_cancel_refund Trip-id-' . $book->uneaque_id;
-
-                $existing_refund = $this->db
-                    ->where('user_id', $book->user_id)
-                    ->where('transaction_id', $refund_txn_id)
-                    ->get('user_wallet_transactions')
-                    ->row_array();
-
-                if (empty($existing_refund)) {
-
-                    $wallet_before = floatval($book->wallet_amount ?? 0);
-                    $wallet_after = $wallet_before + $refund_amount;
-
-                    $this->db->where('id', $book->user_id);
-                    $this->db->update('userdetails', [
-                        'wallet_amount' => $wallet_after
-                    ]);
-
-                    $this->db->insert('wallet_transactions_log', [
-                        'user_id' => $book->user_id,
-                        'transaction_type' => 'credit',
-                        'amount' => $refund_amount,
-                        'description' => 'Auto Cancellation Refund - No Driver Accepted - Booking ID: ' . $book->uneaque_id,
-                        'wallet_balance_before' => $wallet_before,
-                        'wallet_balance_after' => $wallet_after,
-                        'created_at' => $date,
-                        'updated_at' => $date
-                    ]);
-
-                    $this->db->insert('user_wallet_transactions', [
-                        'user_id' => $book->user_id,
-                        'amount' => $refund_amount,
-                        'transaction_id' => $refund_txn_id,
-                        'sign' => '+',
-                        'created_at' => $date,
-                    ]);
-                }
-            }
-
-            $this->db->where('id', $book->id);
-            $this->db->update('bookingdetails', [
-                'accept_reject' => '4',
-                'status' => 'Cancelled'
-            ]);
-
-            $this->db->trans_complete();
-
-            if (!empty($book->device_id)) {
-                $name = !empty($book->username) ? $book->username : 'User';
-
-                $fcmMsg = [
-                    "title" => "Ride Cancel",
-                    "body" => "Hello $name, your ride has been cancelled as no driver accepted it.",
-                    "sound" => "test.mp3",
-                    "android" => [
-                        "channelId" => "high_importance_channel",
-                        "importance" => "high",
-                        "priority" => "high",
-                    ],
-                ];
-
-                $this->send_notification_new($fcmMsg, $book->device_id, $book);
-            }
-        }
-
-        $this->db->select('b.*, b.id as b_id, u.username, cm.car_model, tt.type as trip_name, d.user_name as driver_name');
-        $this->db->from('bookingdetails b');
-        $this->db->join('userdetails u', 'u.id = b.user_id', 'left');
-        $this->db->join('driver_details d', 'd.id = b.driver_id', 'left');
-        $this->db->join('car_model cm', 'cm.id = b.vehicle_id', 'left');
-        $this->db->join('trip_types tt', 'tt.id = b.trip_id', 'left');
-        $this->db->order_by('b.id', 'DESC');
-        $query_view = $this->db->get();
-        $view_data = $query_view->result_array();
-
-        if ($this->session->userdata('username-admin') || $this->input->cookie('username-admin', false)) {
-            $permission = $this->permission();
-
-            if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
-                $this->load->view('admin-point', ['bookings' => $view_data]);
-            } else {
-                redirect('admin/not_admin');
-            }
-        } else {
-            redirect('admin/index');
-        }
+        // Read-only: expired requests are cancelled by the API command "auto_cancel run", never by this page
+        $this->load->view('admin-point', array(
+            'list' => $this->admin_list->run('bookings'),
+            'totals' => booking_state_totals($this->db),
+            'today_count' => $this->db->where('created_date', date('Y-m-d'))->count_all_results('bookingdetails'),
+        ));
     }
    
     public function get_booking_conversation()
@@ -706,7 +724,7 @@ class Admin extends CI_Controller
         if ($this->session->userdata('username-admin') || $this->input->cookie('username-admin', false)) {
             $permission = $this->permission();
             if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
-                $this->load->view('faq_view');
+                $this->load->view('faq_view', array('list' => $this->admin_list->run('faqs')));
             } else {
                 redirect('admin/not_admin');
             }
@@ -717,10 +735,49 @@ class Admin extends CI_Controller
 
     public function insert_faq()
     {
-        $data = $_POST;
-        unset($data['Save']);
-        $res = $this->home->faqinsert($data);
+        $data = $this->faq_form('admin/faq');
+        $saved = $this->db->insert('need_help', $data);
+        $this->faq_message($saved ? 'The question was added.' : 'The question could not be saved.', $saved);
         redirect('admin/faq');
+    }
+
+    private function faq_message($message, $ok = false)
+    {
+        $this->session->set_flashdata('item', array('message' => $message, 'class' => $ok ? 'alert alert-success' : 'alert alert-danger'));
+    }
+
+    /**
+     * Checks the add and edit form of a FAQ. Goes back to the page with a message when something is wrong.
+     */
+    private function faq_form($back)
+    {
+        $data = array(
+            'title' => trim((string) $this->input->post('title')),
+            'description' => trim(str_replace("\r\n", "\n", (string) $this->input->post('description'))),
+            'audience' => (string) $this->input->post('audience'),
+        );
+        $problem = '';
+        if ($data['title'] === '' || $data['description'] === '') {
+            $problem = 'Please fill in the question and the answer.';
+        } elseif (!in_array($data['audience'], array('user', 'driver'), true)) {
+            $problem = 'Please choose who sees this question.';
+        } elseif (mb_strlen($data['title'], 'UTF-8') > 255) {
+            $problem = 'The question can have 255 characters.';
+        } else {
+            $column = $this->db->query("SHOW COLUMNS FROM need_help LIKE 'description'")->row_array();
+            if (preg_match('/char\((\d+)\)/', $column['Type'], $size) && mb_strlen($data['description'], 'UTF-8') > $size[1]) {
+                $problem = 'The answer can have ' . $size[1] . ' characters; this one has ' . mb_strlen($data['description'], 'UTF-8') . '. Nothing was saved.';
+            }
+        }
+        if ($problem !== '') {
+            $this->faq_message($problem);
+            redirect($back);
+        }
+        if ($this->db->field_exists('is_active', 'need_help')) {
+            $data['is_active'] = $this->input->post('is_active') === '0' ? 0 : 1;
+        }
+
+        return $data;
     }
 
 
@@ -736,9 +793,10 @@ class Admin extends CI_Controller
 
     public function updatefaq()
     {
-        $data = $_POST;
-        unset($data['Save']);
-        $user = $this->home->editfaq($data);
+        $id = (int) $this->input->post('id');
+        $data = $this->faq_form('admin/edit_faq/' . $id);
+        $saved = $this->db->where('id', $id)->update('need_help', $data);
+        $this->faq_message($saved ? 'The question was saved.' : 'The question could not be saved.', $saved);
         redirect('admin/faq');
     }
 
@@ -747,7 +805,12 @@ class Admin extends CI_Controller
         if ($this->session->userdata('username-admin') || $this->input->cookie('username-admin', false)) {
             $permission = $this->permission();
             if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
-                $this->load->view('edit-faq');
+                $faq = $this->db->where('id', (int) $this->uri->segment(3))->get('need_help')->row_array();
+                if (!$faq) {
+                    $this->faq_message('This question does not exist any more.');
+                    redirect('admin/faq');
+                }
+                $this->load->view('edit-faq', array('faq' => $faq));
             } else {
                 redirect('admin/not_admin');
             }
@@ -764,7 +827,7 @@ class Admin extends CI_Controller
         if ($this->session->userdata('username-admin') || $this->input->cookie('username-admin', false)) {
             $permission = $this->permission();
             if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
-                $this->load->view('cancel_reason_view');
+                $this->load->view('cancel_reason_view', array('list' => $this->admin_list->run('cancel_reasons')));
             } else {
                 redirect('admin/not_admin');
             }
@@ -781,16 +844,16 @@ class Admin extends CI_Controller
             unset($data['Save']);
 
             if (empty($data['user_type']) || empty($data['reason'])) {
-                $this->session->set_flashdata('error', 'User Type and Reason are required.');
+                $this->session->set_flashdata('item', array('message' => 'User Type and Reason are required.', 'class' => 'error'));
                 redirect('admin/cancel_reason');
             }
 
             $res = $this->home->reasoninsert($data, $id);
 
             if ($res) {
-                $this->session->set_flashdata('success', 'Cancel reason added successfully.');
+                $this->session->set_flashdata('item', array('message' => $id ? 'Cancel reason updated successfully.' : 'Cancel reason added successfully.', 'class' => 'success'));
             } else {
-                $this->session->set_flashdata('error', 'Failed to add cancel reason.');
+                $this->session->set_flashdata('item', array('message' => 'Failed to save cancel reason.', 'class' => 'error'));
             }
         } else {
             $this->session->set_flashdata('error', 'Invalid request.');
@@ -826,12 +889,12 @@ class Admin extends CI_Controller
                         $data['reason'] = $reason;
                         $this->load->view('edit-cancel-reason', $data);
                     } else {
-                        $this->session->set_flashdata('error', 'Reason not found.');
-                        redirect('admin/cancel_reason_view');
+                        $this->session->set_flashdata('item', array('message' => 'Reason not found.', 'class' => 'error'));
+                        redirect('admin/cancel_reason');
                     }
                 } else {
-                    $this->session->set_flashdata('error', 'Invalid Reason ID.');
-                    redirect('admin/cancel_reason_view');
+                    $this->session->set_flashdata('item', array('message' => 'Invalid Reason ID.', 'class' => 'error'));
+                    redirect('admin/cancel_reason');
                 }
             } else {
                 redirect('admin/not_admin');
@@ -1073,54 +1136,74 @@ class Admin extends CI_Controller
 
     public function insert_promocode()
     {
-        $required_fields = [
-            'promocode' => 'Promocode is required',
-            'type' => 'Type is required',
-            'amount' => 'Amount is required',
-            'no_users' => 'Number of users is required',
-            'startdate' => 'Start date is required',
-            'enddate' => 'End date is required',
-            'status' => 'Status is required',
-            'message' => 'Message is required',
-            'min_order_amount' => 'Minimum order amount is required',
-            'max_order_amount' => 'Maximum order amount is required',
-            // 'vehicle_type' => 'Vehicle type is required',
-            'user_id' => 'User Id is required',
-        ];
-
-        foreach ($required_fields as $field => $error_message) {
-            if (empty($this->input->post($field))) {
-                $this->session->set_flashdata('error', $error_message);
-                redirect('admin/promocode');
-            }
-        }
-
-        $tags = $this->input->post('user_id');
-        $user_id = implode(",", $tags);
-
-        if (strtotime($_POST['startdate']) > strtotime($_POST['enddate'])) {
-            $this->session->set_flashdata('error', 'End date must be greater than start date!');
-            redirect('admin/promocode');
-        }
-
-        $data = [
-            'promocode' => $this->input->post('promocode'),
-            'type' => $this->input->post('type'),
-            'amount' => $this->input->post('amount'),
-            'no_users' => $this->input->post('no_users'),
-            'startdate' => $this->input->post('startdate'),
-            'enddate' => $this->input->post('enddate'),
-            'status' => $this->input->post('status'),
-            'message' => $this->input->post('message'),
-            'min_order_amount' => $this->input->post('min_order_amount'),
-            'max_order_amount' => $this->input->post('max_order_amount'),
-            // 'vehicle_type' => $this->input->post('vehicle_type'),
-            'user_id' => $user_id,
-        ];
-
-        $prom = $this->home->pormoadd($data);
+        $data = $this->promo_form('admin/promocode');
+        $this->home->pormoadd($data);
         $this->session->set_flashdata('success_req', 'Promocode added successfully');
         redirect('admin/view_promocode');
+    }
+
+    /**
+     * Checks the add and edit form of a promo code. Goes back to the form with a message when something is wrong.
+     */
+    private function promo_form($back, $id = 0)
+    {
+        $data = array();
+        foreach (array('promocode', 'type', 'amount', 'no_users', 'startdate', 'enddate', 'status', 'message', 'min_order_amount', 'max_order_amount') as $field) {
+            $data[$field] = trim((string) $this->input->post($field));
+        }
+        $customers = array();
+        foreach ((array) $this->input->post('user_id') as $customer) {
+            if ($customer === 'all' || (int) $customer > 0) {
+                $customers[] = $customer === 'all' ? 'all' : (int) $customer;
+            }
+        }
+        $data['user_id'] = implode(',', $customers);
+        $is_date = function ($text) {
+            $date = DateTime::createFromFormat('Y-m-d', $text);
+            return $date && $date->format('Y-m-d') === $text;
+        };
+        $whole = function ($text) {
+            return ctype_digit($text) && $text > 0;
+        };
+        $money = function ($text) {
+            return is_numeric($text) && $text >= 0;
+        };
+
+        $problem = '';
+        if ($data['promocode'] === '' || mb_strlen($data['promocode'], 'UTF-8') > 50) {
+            $problem = 'Please enter a promo code of up to 50 characters.';
+        } elseif (!$customers) {
+            $problem = 'Please choose the customers, or "all".';
+        } elseif (!$whole($data['no_users'])) {
+            $problem = 'Please enter how often the code can be used (1 or more).';
+        } elseif (!in_array($data['type'], array('Fixed', 'Percentage'), true)) {
+            $problem = 'Please choose the type.';
+        } elseif (!$money($data['amount']) || $data['amount'] <= 0) {
+            $problem = 'The amount must be more than 0.';
+        } elseif ($data['type'] === 'Percentage' && $data['amount'] > 100) {
+            $problem = 'A percentage cannot be more than 100.';
+        } elseif (!$money($data['min_order_amount']) || ($data['max_order_amount'] !== '' && !$money($data['max_order_amount']))) {
+            $problem = 'Please enter the minimum booking amount; the maximum can stay empty.';
+        } elseif ((float) $data['max_order_amount'] > 0 && $data['max_order_amount'] < $data['min_order_amount']) {
+            $problem = 'The maximum booking amount is lower than the minimum.';
+        } elseif (!$is_date($data['startdate']) || !$is_date($data['enddate'])) {
+            $problem = 'Please enter the start and end date.';
+        } elseif ($data['startdate'] > $data['enddate']) {
+            $problem = 'End date must be greater than start date!';
+        } elseif (!in_array($data['status'], array('0', '1'), true)) {
+            $problem = 'Please choose the status.';
+        } elseif ($data['message'] === '' || mb_strlen($data['message'], 'UTF-8') > 255) {
+            $problem = 'Please enter a message of up to 255 characters.';
+        } elseif ($data['status'] === '1' && $this->db->where('promocode', $data['promocode'])->where('id !=', (int) $id)->where('status', 1)
+                ->where('startdate <=', $data['enddate'])->where('enddate >=', $data['startdate'])->count_all_results('promocode') > 0) {
+            $problem = 'There is already an active promo code with this name in the same period.';
+        }
+        if ($problem !== '') {
+            $this->session->set_flashdata('error', $problem);
+            redirect($back);
+        }
+
+        return $data;
     }
 
 
@@ -1130,7 +1213,7 @@ class Admin extends CI_Controller
         if ($this->session->userdata('username-admin') || $this->input->cookie('username-admin', false)) {
             $permission = $this->permission();
             if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
-                $this->load->view('view-promocode');
+                $this->load->view('view-promocode', array('list' => $this->admin_list->run('promocodes')));
             } else {
                 redirect('admin/not_admin');
             }
@@ -1140,12 +1223,15 @@ class Admin extends CI_Controller
     }
     public function promo_delete()
     {
-        $data = $_POST;
-        //print_r($data);exit;
-        //echo $data['value'];exit;
-        $delete = $this->home->deleteprom($data);
-        // print_r($res);
-        echo $delete;
+        // A code that customers have used stays, so their bookings and the usage numbers can still be explained
+        $promo = $this->db->where('id', (int) $this->input->post('id'))->get('promocode')->row_array();
+        if (!$promo) {
+            echo 'This promo code does not exist any more.';
+        } elseif ((int) $promo['used_count'] > 0 || $this->db->where('promo_code', $promo['promocode'])->count_all_results('bookingdetails') > 0) {
+            echo 'This promo code has been used, so it cannot be deleted. Set it to Inactive instead.';
+        } else {
+            echo $this->home->deleteprom(array('id' => (int) $promo['id'])) ? 1 : 'Error';
+        }
     }
     public function edit_promocode()
     {
@@ -1163,40 +1249,14 @@ class Admin extends CI_Controller
     }
     public function update_promocode()
     {
-
-        $tags = $_POST['user_id'];
-        $user_id = implode(",", $tags);
-
-        $data = array(
-
-            'promocode' => $this->input->post('promocode'),
-            'type' => $this->input->post('type'),
-            'amount' => $this->input->post('amount'),
-            'startdate' => $this->input->post('startdate'),
-            'no_users' => $this->input->post('no_users'),
-            'enddate' => $this->input->post('enddate'),
-            'status' => $this->input->post('status'),
-            'message' => $this->input->post('message'),
-            'min_order_amount' => $this->input->post('min_order_amount'),
-            'max_order_amount' => $this->input->post('max_order_amount'),
-            'vehicle_type' => $this->input->post('vehicle_type'),
-            'user_id' => $user_id,
-        );
-
-        $id = $this->input->post('id');
-
-        // print_r($data);die()
-        if ((strtotime($_POST['startdate'])) > (strtotime($_POST['enddate']))) {
-            echo "end date is Must be greater than Start date !";
-        } else {
-            // Ok
-            //echo $data['value'];exit;
-            // unset($data['Save']);
-            $pt = $this->home->promoupdate($data, $id);
-            $this->session->set_flashdata('message_name', 'Update successfully');
-            //print_r($data);
-            redirect('admin/view_promocode');
+        $id = (int) $this->input->post('id');
+        $data = $this->promo_form('admin/edit_promocode?idp=' . $id, $id);
+        if (in_array($this->input->post('vehicle_type'), array('1', '2'), true)) {
+            $data['vehicle_type'] = $this->input->post('vehicle_type');
         }
+        $this->home->promoupdate($data, $id);
+        $this->session->set_flashdata('success_req', 'Promocode updated successfully');
+        redirect('admin/view_promocode');
     }
     public function taxi_details()
     {
@@ -1375,7 +1435,7 @@ class Admin extends CI_Controller
 
     public function support_message()
     {
-        $this->load->view('support_message');
+        $this->load->view('support_message', array('list' => $this->admin_list->run('support')));
     }
 
 
@@ -1390,6 +1450,7 @@ class Admin extends CI_Controller
 
         $data['cities'] = $this->db->get('city')->result_array();
 
+        $data['list'] = $this->admin_list->run('sos');
         $this->load->view('sos_alerts', $data);
     }
 
@@ -1689,10 +1750,6 @@ class Admin extends CI_Controller
         unset($data['Save']);
         //print_r($_FILES);
 
-        if (!isset($data['wallet_amount']) || $data['wallet_amount'] === '') {
-            $data['wallet_amount'] = 0;
-        }
-
         if (!empty($_FILES["driving_license"]["tmp_name"])) {
             $uploads_dir2 = './upload/customer_profiles';
             $tmp_name2 = $_FILES["driving_license"]["tmp_name"];
@@ -1724,7 +1781,7 @@ class Admin extends CI_Controller
             $uploads_dir2 = './upload/customer_profiles';
             $tmp_name2 = $_FILES["aadhar_card_b"]["tmp_name"];
             $temp2 = explode(".", $_FILES["aadhar_card_b"]["name"]);
-            $driving_license = 'aadhar_card' . time() . '.' . end($temp2);
+            $driving_license = 'aadhar_card_b' . time() . '.' . end($temp2);
             $data['aadhar_card_b'] = $driving_license;
             move_uploaded_file($tmp_name2, "$uploads_dir2/$driving_license");
         }
@@ -1732,7 +1789,7 @@ class Admin extends CI_Controller
             $uploads_dir2 = './upload/customer_profiles';
             $tmp_name2 = $_FILES["aadhar_card_f"]["tmp_name"];
             $temp2 = explode(".", $_FILES["aadhar_card_f"]["name"]);
-            $driving_license = 'aadhar_card' . time() . '.' . end($temp2);
+            $driving_license = 'aadhar_card_f' . time() . '.' . end($temp2);
             $data['aadhar_card_f'] = $driving_license;
             move_uploaded_file($tmp_name2, "$uploads_dir2/$driving_license");
         }
@@ -1796,15 +1853,13 @@ class Admin extends CI_Controller
 
         $phone = $data['phone'];
 
-        $sql = "Select * from driver_details where phone=$phone";
-        $query = $this->db->query($sql);
-        $drivers_data = $query->row();
-        if ($drivers_data->joining_inc_bounus == 0) {
-            // $car_type = $drivers_data->car_type;
+        // only a driver that was really added gets the joining bonus
+        $drivers_data = ($taxi == 1) ? $this->db->where('phone', $phone)->get('driver_details')->row() : null;
+        if ($drivers_data && $drivers_data->joining_inc_bounus == 0) {
+            $car_type = $drivers_data->car_type;
 
 
-            $sql_user = "Select * from joining_bonus where is_active=1 and vehicle_type='$car_type' ";
-            $query_user = $this->db->query($sql_user);
+            $query_user = $this->db->where('is_active', 1)->where('vehicle_type', (string) $car_type)->get('joining_bonus');
             $setting_data = $query_user->row();
 
             if (!empty($setting_data)) {
@@ -1840,14 +1895,11 @@ class Admin extends CI_Controller
                     "joining_inc_bounus" => "1",
                     "incentive_date" => $driver_date,
                 ];
-                $this->db->where("phone", $user_phone);
+                $this->db->where("phone", $phone);
                 $this->db->update("driver_details", $driver_data);
             }
-        } else {
-            $this->db->query(
-                "UPDATE driver_details SET online_ofline='1' WHERE phone = " .
-                    $phone
-            );
+        } else if ($drivers_data) {
+            $this->db->where('id', $drivers_data->id)->update('driver_details', array('online_ofline' => '1'));
         }
 
         if ($taxi == 1) {
@@ -1855,7 +1907,7 @@ class Admin extends CI_Controller
 
             redirect('admin/view_driver');
         } else if ($taxi == 3) {
-            $this->session->set_flashdata('message_name1', ' Mobile No. Alerdy Exits');
+            $this->session->set_flashdata('message_name1', 'Mobile No. Already Exists');
 
             redirect('admin/add_driver');
         } else {
@@ -1870,7 +1922,7 @@ class Admin extends CI_Controller
         if ($this->session->userdata('username-admin') || $this->input->cookie('username-admin', false)) {
             $permission = $this->permission();
             if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
-                $this->load->view('view-driver-details');
+                $this->load->view('view-driver-details', array('list' => $this->admin_list->run('drivers')));
             } else {
                 redirect('admin/not_admin');
             }
@@ -1881,28 +1933,9 @@ class Admin extends CI_Controller
 
     public function view_online_driver()
     {
-        if ($this->session->userdata('username-admin') || $this->input->cookie('username-admin', false)) {
-            $permission = $this->permission();
-            if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
+        $this->require_page_access();
 
-                // Fetch drivers who are online
-                $this->load->database();
-                $query = $this->db->query("SELECT *, driver_details.id as driver_id FROM driver_details
-                                       LEFT JOIN car_categories ON driver_details.car_type = car_categories.id
-                                       LEFT JOIN car_model ON driver_details.car_model = car_model.id
-                                       WHERE driver_details.reject = '0' AND driver_details.online_ofline = 1
-                                       ORDER BY driver_details.id DESC");
-
-                $data['driver_details'] = $query->result_array();
-                $driver_count = $query->num_rows();
-                // Load view and pass data
-                $this->load->view('view-online-driver', $data);
-            } else {
-                redirect('admin/not_admin');
-            }
-        } else {
-            redirect('admin/index');
-        }
+        $this->load->view('view-online-driver', array('list' => $this->admin_list->run('online_drivers')));
     }
 
 
@@ -1924,39 +1957,16 @@ class Admin extends CI_Controller
 
     public function view_driver_id_booking()
     {
+        $this->require_page_access();
 
-        $bookings = $this->db->order_by('id', 'DESC')->get('bookingdetails')->result();
-
-        if ($this->session->userdata('username-admin') || $this->input->cookie('username-admin', false)) {
-            // $permission = $this->permission();
-            if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
-                $this->load->view('view-booking-by-driverid');
-            } else {
-                redirect('admin/not_admin');
-            }
-        } else {
-            redirect('admin/index');
-        }
+        $this->load->view('view-booking-by-driverid', array('list' => $this->admin_list->run('bookings', array('driver' => (int) $this->input->get('iddriver')))));
     }
 
     public function view_user_id_booking()
     {
+        $this->require_page_access();
 
-        $bookings = $this->db
-            ->order_by('id', 'DESC')
-            ->get('bookingdetails')
-            ->result();
-
-        if ($this->session->userdata('username-admin') || $this->input->cookie('username-admin', false)) {
-            $permission = $this->permission();
-            if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
-                $this->load->view('view-booking-by-userid');
-            } else {
-                redirect('admin/not_admin');
-            }
-        } else {
-            redirect('admin/index');
-        }
+        $this->load->view('view-booking-by-userid', array('list' => $this->admin_list->run('bookings', array('customer' => (int) $this->input->get('iduser')))));
     }
 
     public function view_driver_status()
@@ -1966,10 +1976,10 @@ class Admin extends CI_Controller
             $permission = $this->permission();
             if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
                 $this->db->query(
-                    "UPDATE driver_details SET profile_read_status='1' "
+                    "UPDATE driver_details SET profile_read_status='1', created_at=created_at WHERE profile_read_status IS NULL OR profile_read_status!='1'"
                 );
 
-                $this->load->view('view-driver-details_status');
+                $this->load->view('view-driver-details_status', array('list' => $this->admin_list->run('rejected_drivers')));
             } else {
                 redirect('admin/not_admin');
             }
@@ -2083,39 +2093,14 @@ class Admin extends CI_Controller
 
     public function view_all_refral_history($type = 'User')
     {
-        if ($this->session->userdata('username-admin') || $this->input->cookie('username-admin', false)) {
-            $permission = $this->permission();
+        $this->require_page_access();
 
-            if ($this->session->userdata('role-admin') == 'admin' || $permission == "access") {
-
-                $filters = [];
-
-                if (!empty($this->input->get('start_date'))) {
-                    $filters['start_date'] = $this->input->get('start_date');
-                }
-
-                if (!empty($this->input->get('end_date'))) {
-                    $filters['end_date'] = $this->input->get('end_date');
-                }
-
-
-                $data['list'] = $this->home->get_all_reffral_history($type);
-
-
-
-
-                $data['reffer'] = $this->db
-                    ->get_where('refferal_setting', ['type' => ucfirst($type)])
-                    ->row();
-
-                $data['type'] = $type;
-                $this->load->view('user_refferal_list', $data);
-            } else {
-                redirect('admin/not_admin');
-            }
-        } else {
-            redirect('admin/index');
-        }
+        $type = strtolower($type) === 'driver' ? 'Driver' : 'User';
+        $this->load->view('user_refferal_list', array(
+            'list' => $this->admin_list->run('referrals', array('type' => $type)),
+            'reffer' => $this->db->get_where('refferal_setting', array('type' => $type))->row(),
+            'type' => $type,
+        ));
     }
 
 
@@ -2174,16 +2159,16 @@ class Admin extends CI_Controller
         $data = $_POST;
         unset($data['Save']);
         if ($data['is_verified'] == 2) {
-            $result = $this->db->query("update driver_document set is_verified=2,rejected_reason='" . $data['rejected_reason'] . "' where driver_document_id='" . $data['driver_document_id'] . "'");
+            $result = $this->db->query("update driver_document set is_verified=2,rejected_reason=? where driver_document_id=?", array($data['rejected_reason'], $data['driver_document_id']));
         } elseif ($data['is_verified'] == 1) {
-            $result = $this->db->query("update driver_document set is_verified=1 where driver_document_id='" . $data['driver_document_id'] . "'");
+            $result = $this->db->query("update driver_document set is_verified=1 where driver_document_id=?", array($data['driver_document_id']));
         }
         $driver_verified = array();
-        $driver_verified = $this->db->query("select * from driver_document where driver_id='" . $data['driver_id'] . "' and is_verified in(0,2) ")->result_array();
+        $driver_verified = $this->db->query("select * from driver_document where driver_id=? and is_verified in(0,2) ", array($data['driver_id']))->result_array();
         if (isset($driver_verified) && $driver_verified != null) {
-            $this->db->query("update  driver_details set is_verified=0 where id='" . $data['driver_id'] . "' ");
+            $this->db->query("update  driver_details set is_verified=0 where id=?", array($data['driver_id']));
         } else {
-            $this->db->query("update  driver_details set is_verified=1 where id='" . $data['driver_id'] . "' ");
+            $this->db->query("update  driver_details set is_verified=1 where id=?", array($data['driver_id']));
         }
         echo $result;
     }
@@ -2257,7 +2242,7 @@ class Admin extends CI_Controller
             $uploads_dir2 = './upload/customer_profiles';
             $tmp_name2 = $_FILES["aadhar_card_f"]["tmp_name"];
             $temp2 = explode(".", $_FILES["aadhar_card_f"]["name"]);
-            $aadhar_card = 'aadhar_card' . time() . '.' . end($temp2);
+            $aadhar_card = 'aadhar_card_f' . time() . '.' . end($temp2);
             // $data['aadhar_card'] = $aadhar_card;
             $data['aadhar_card_f'] = $aadhar_card;
             move_uploaded_file($tmp_name2, "$uploads_dir2/$aadhar_card");
@@ -2266,7 +2251,7 @@ class Admin extends CI_Controller
             $uploads_dir2 = './upload/customer_profiles';
             $tmp_name2 = $_FILES["aadhar_card_b"]["tmp_name"];
             $temp2 = explode(".", $_FILES["aadhar_card_b"]["name"]);
-            $aadhar_card = 'aadhar_card' . time() . '.' . end($temp2);
+            $aadhar_card = 'aadhar_card_b' . time() . '.' . end($temp2);
             // $data['aadhar_card'] = $aadhar_card;
             $data['aadhar_card_b'] = $aadhar_card;
             move_uploaded_file($tmp_name2, "$uploads_dir2/$aadhar_card");
@@ -2309,7 +2294,7 @@ class Admin extends CI_Controller
         } else if ($taxi == 0) {
             $this->session->set_flashdata('message_name1', 'Server Error');
 
-            redirect('admin/update_driver/' . $_POST['id']);
+            redirect('admin/edit_driver?iddriver=' . $_POST['id']);
         }
     }
     public function delete_driver()
@@ -2324,7 +2309,11 @@ class Admin extends CI_Controller
         //     'message' => 'Deleted Successfully',
         //     'class' => 'error'
         // ));
-        $this->session->set_flashdata('message_name', 'Deleted Successfully');
+        if ($user == 1) {
+            $this->session->set_flashdata('message_name', 'Deleted Successfully');
+        } else {
+            $this->session->set_flashdata('message_name1', $user == 2 ? 'Not deleted: this driver has rides or wallet entries. Block the driver instead.' : 'Not deleted. Please try again.');
+        }
         redirect('admin/view_driver');
 
         // echo $user;
@@ -2540,7 +2529,7 @@ class Admin extends CI_Controller
                         'message' => 'Trip type not found',
                         'class'   => 'error'
                     ));
-                    redirect('admin/edit_trip_type');
+                    redirect('admin/add_trip_type');
                 }
             } else {
                 redirect('admin/not_admin');
@@ -2562,7 +2551,8 @@ class Admin extends CI_Controller
 
                 $this->load->view('trip-type', array(
                     'error' => '',
-                    'row'   => null
+                    'row'   => null,
+                    'list'  => $this->admin_list->run('trip_types')
                 ));
             } else {
                 redirect('admin/not_admin');
@@ -2601,100 +2591,109 @@ class Admin extends CI_Controller
         $this->load->view('dashboard1');
     }
 
+    /**
+     * The figures of the dashboard. The filters (booking date and city) change everything about bookings and money;
+     * the number of accounts, the online drivers and "today" are always the current ones.
+     */
     private function build_dashboard_payload()
     {
         $today = date('Y-m-d');
-
-        $total_users = (int) $this->db->count_all('userdetails');
-        $total_drivers = (int) $this->db->count_all('driver_details');
-        $total_bookings = (int) $this->db->count_all('bookingdetails');
-
-        $active_bookings = (int) $this->db
-            ->where_in('accept_reject', array('1', '2'))
-            ->count_all_results('bookingdetails');
-
-        $pending_bookings = (int) $this->db
-            ->where('accept_reject', '0')
-            ->count_all_results('bookingdetails');
-
-        $completed_bookings = (int) $this->db
-            ->where_in('accept_reject', array('3', '6'))
-            ->count_all_results('bookingdetails');
-
-        $cancelled_bookings = (int) $this->db
-            ->where_in('accept_reject', array('4', '5'))
-            ->count_all_results('bookingdetails');
-
-        $earnings_row = $this->db->query("
-            SELECT COALESCE(SUM(admin_commision), 0) as total
-            FROM bookingdetails
-            WHERE accept_reject IN ('3', '6')
-        ")->row();
-        $total_earnings = (float) $earnings_row->total;
-
-        $today_earnings_row = $this->db->query("
-            SELECT COALESCE(SUM(admin_commision), 0) as total
-            FROM bookingdetails
-            WHERE accept_reject IN ('3', '6') AND created_date = ?
-        ", array($today))->row();
-        $today_earnings = (float) $today_earnings_row->total;
-
-        $pending_payments = (int) $this->db
-            ->where('payment_status', '0')
-            ->count_all_results('last_transation');
-
-        $online_drivers = (int) $this->db
-            ->where('online_ofline', '1')
-            ->where('reject', '0')
-            ->count_all_results('driver_details');
-
-        $earnings_chart = array();
-        for ($i = 6; $i >= 0; $i--) {
-            $date = date('Y-m-d', strtotime("-$i days"));
-            $label = date('d M', strtotime($date));
-            $row = $this->db->query("
-                SELECT COALESCE(SUM(admin_commision), 0) as total
-                FROM bookingdetails
-                WHERE accept_reject IN ('3', '6') AND created_date = ?
-            ", array($date))->row();
-            $earnings_chart[] = array(
-                'date' => $label,
-                'amount' => round((float) $row->total, 2),
-            );
+        $filter = array('from' => '', 'to' => '', 'city' => '');
+        $filter_error = '';
+        foreach (array('from', 'to') as $name) {
+            $value = trim((string) $this->input->get($name));
+            if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m) && checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+                $filter[$name] = $value;
+            } elseif ($value !== '') {
+                $filter_error = 'The date is not valid and was not used.';
+            }
+        }
+        if ($filter['from'] !== '' && $filter['to'] !== '' && $filter['from'] > $filter['to']) {
+            $filter['from'] = $filter['to'] = '';
+            $filter_error = 'The "from" date is after the "to" date. The dates were not used.';
+        }
+        $cities = array();
+        foreach ($this->db->query("SELECT LOWER(TRIM(city_name)) AS id, MAX(TRIM(city_name)) AS label FROM bookingdetails WHERE TRIM(city_name) <> '' GROUP BY LOWER(TRIM(city_name)) ORDER BY label")->result_array() as $row) {
+            $cities[$row['id']] = $row['label'];
+        }
+        $city = strtolower(trim((string) $this->input->get('city')));
+        if ($city !== '' && isset($cities[$city])) {
+            $filter['city'] = $city;
+        } elseif ($city !== '') {
+            $filter_error = 'This city has no bookings. The city was not used.';
         }
 
-        $booking_types = $this->db->query("
-            SELECT booking_type, COUNT(*) as count
-            FROM bookingdetails
-            WHERE booking_type IS NOT NULL AND booking_type != ''
-            GROUP BY booking_type
-            ORDER BY count DESC
-            LIMIT 8
-        ")->result_array();
+        $states = booking_state_totals($this->db, $filter['from'], $filter['to'], $filter['city']);
+        $today_states = booking_state_totals($this->db, $today, $today, $filter['city']);
+
+        $where = array(booking_state_sql('b') . " = 'completed'");
+        $binds = array();
+        if ($filter['city'] !== '') {
+            $where[] = 'LOWER(TRIM(b.city_name)) = ?';
+            $binds[] = $filter['city'];
+        }
+        // the last 7 days, or the days of the filter (at most the last 60 of them)
+        $chart_to = $filter['to'] !== '' ? $filter['to'] : $today;
+        $chart_from = date('Y-m-d', strtotime($chart_to . ' -6 days'));
+        if ($filter['from'] !== '') {
+            $chart_from = max($filter['from'], date('Y-m-d', strtotime($chart_to . ' -59 days')));
+        }
+        $per_day = array();
+        $rows = $this->db->query('SELECT b.created_date AS day, SUM(b.admin_commision) AS total FROM bookingdetails b WHERE ' . implode(' AND ', $where)
+            . ' AND b.created_date >= ? AND b.created_date <= ? GROUP BY b.created_date', array_merge($binds, array($chart_from, $chart_to)))->result_array();
+        foreach ($rows as $row) {
+            $per_day[$row['day']] = (float) $row['total'];
+        }
+        $earnings_chart = array();
+        for ($day = $chart_from; $day <= $chart_to; $day = date('Y-m-d', strtotime($day . ' +1 day'))) {
+            $earnings_chart[] = array('date' => date('d M', strtotime($day)), 'amount' => round(isset($per_day[$day]) ? $per_day[$day] : 0, 2));
+        }
+
+        $where = array('1 = 1');
+        $binds = array();
+        foreach (array('from' => 'b.created_date >= ?', 'to' => 'b.created_date <= ?', 'city' => 'LOWER(TRIM(b.city_name)) = ?') as $name => $sql) {
+            if ($filter[$name] !== '') {
+                $where[] = $sql;
+                $binds[] = $filter[$name];
+            }
+        }
+        $booking_types = $this->db->query("SELECT COALESCE(t.type, 'Not set') AS booking_type, COUNT(*) AS count FROM bookingdetails b LEFT JOIN trip_types t ON t.id = b.trip_id
+            WHERE " . implode(' AND ', $where) . ' GROUP BY t.id, t.type ORDER BY count DESC', $binds)->result_array();
+        foreach ($booking_types as &$type) {
+            $type['booking_type'] = trim(preg_replace('/\s+/', ' ', $type['booking_type']));
+        }
+        unset($type);
+
+        $online_drivers = (int) $this->db->query('SELECT COUNT(*) AS c FROM driver_details WHERE online_ofline = 1 AND (reject IS NULL OR reject <> 1)')->row()->c;
 
         $live_drivers = $this->db->query("
             SELECT dd.id as driver_id, dd.user_name, dd.phone, dd.latitude, dd.longitude,
                    COALESCE(dl.last_location_update, dd.created_at, '-') as last_location_update
             FROM driver_details dd
             LEFT JOIN driver_login dl ON dl.driver_details_id = dd.id
-            WHERE dd.online_ofline = 1 AND dd.reject = '0'
+            WHERE dd.online_ofline = 1 AND (dd.reject IS NULL OR dd.reject <> 1)
             ORDER BY dd.id DESC
         ")->result_array();
 
         return array(
-            'total_users' => $total_users,
-            'total_drivers' => $total_drivers,
-            'total_bookings' => $total_bookings,
-            'active_bookings' => $active_bookings,
-            'total_earnings' => $total_earnings,
-            'today_earnings' => $today_earnings,
-            'pending_payments' => $pending_payments,
+            'filter' => $filter,
+            'filter_error' => $filter_error,
+            'cities' => $cities,
+            'total_users' => (int) $this->db->count_all('userdetails'),
+            'total_drivers' => (int) $this->db->count_all('driver_details'),
+            'total_bookings' => array_sum(array_column($states, 'bookings')),
+            'active_bookings' => $states['ongoing']['bookings'],
+            'total_earnings' => $states['completed']['commission'],
+            'today_earnings' => $today_states['completed']['commission'],
+            'review_earnings' => $states['disputed']['commission'],
+            'pending_payments' => (int) $this->db->where('status', 0)->count_all_results('send_widraw'),
             'online_drivers' => $online_drivers,
             'booking_status' => array(
-                'pending' => $pending_bookings,
-                'ongoing' => $active_bookings,
-                'completed' => $completed_bookings,
-                'cancelled' => $cancelled_bookings,
+                'pending' => $states['pending']['bookings'],
+                'ongoing' => $states['ongoing']['bookings'],
+                'completed' => $states['completed']['bookings'],
+                'cancelled' => $states['cancelled']['bookings'],
+                'disputed' => $states['disputed']['bookings'],
             ),
             'earnings_chart' => $earnings_chart,
             'booking_types' => $booking_types,
@@ -2715,106 +2714,7 @@ class Admin extends CI_Controller
 
     public function dashboard()
     {
-        $today = date('Y-m-d');
-
-        $this->db->select('driver_details.*, bookingdetails.*, driver_details.id as driver_id');
-        $this->db->from('bookingdetails');
-        $this->db->join('driver_details', 'driver_details.id = bookingdetails.assigned_for');
-        $this->db->where('pickup_date', $today);
-        // $this->db->where('booking_type', 'schedule');
-        $this->db->order_by('bookingdetails.id', 'DESC');
-
-        $query = $this->db->get();
-        $boookings = $query->result();
-
-
-        foreach ($boookings as $book) {
-
-            date_default_timezone_set("Asia/Calcutta");
-
-
-            $pickup_time = $book->pickup_time;
-
-            $current_time = date("H:i");
-
-            $time1 = new DateTime($pickup_time);
-
-            $time2 = new DateTime($current_time);
-
-            $timediff = $time1->diff($time2);
-
-            $hour = $timediff->format('%h');
-
-
-            $date1 = date('H:i', strtotime('-15 minutes' . $pickup_time));
-
-            $date2 = date('H:i', strtotime('-30 minutes' . $pickup_time));
-
-            $date3 = date('H:i', strtotime('-45 minutes' . $pickup_time));
-
-            $date4 = date('H:i', strtotime('-1 hour' . $pickup_time));
-
-
-
-            if ($current_time == $date1 || $current_time == $date2 || $current_time == $date3 || $current_time == $date4 || $current_time == $pickup_time) {
-
-                $sql_driver = "Select * from userdetails where id=$book->user_id";
-
-                $query_driver = $this->db->query($sql_driver);
-                $user_data = $query_driver->row();
-
-                $user_id = $user_data->id;
-                $fcm_ids = $user_data->device_id;
-                $name = $user_data->username;
-                $title = "Ride Start $pickup_time ";
-                $msg = "Hello $name Ride Start $pickup_time";
-                $fcmMsg = [
-                    "title" => $title,
-                    "body" => $msg,
-                    "sound" => "test.mp3",
-
-                    "android" => [
-                        "channelId" => "high_importance_channel",
-                        "importance" => "high",
-                        "priority" => "high",
-                    ],
-                ];
-
-                $this->send_notification_new($fcmMsg, $fcm_ids, $user_data);
-
-                $sql_driver = "Select * from driver_details where id=$book->driver_id";
-                $query_driver = $this->db->query($sql_driver);
-                $driver_data = $query_driver->row();
-
-                $driver_id = $driver_data->id;
-                $fcm_ids = $driver_data->device_id;
-                $name1 = $driver_data->user_name;
-                $title = "Ride Start $pickup_time ";
-                $msg = "Hello $name1 Ride Start $pickup_time";
-                $fcmMsg = [
-                    "title" => $title,
-                    "body" => $msg,
-                    "sound" => "test.mp3",
-
-                    "android" => [
-                        "channelId" => "high_importance_channel",
-                        "importance" => "high",
-                        "priority" => "high",
-                    ],
-                ];
-
-                //   $noti = [
-                //       "title" => $title,
-                //       "message" => $msg,
-                //       "driver_id" => @$driver_id,
-
-                //   ];
-                //   $this->db->insert("notification_message", $noti);
-
-                $this->send_notification_new($fcmMsg, $fcm_ids, $driver_data);
-            }
-        }
-
+        // The ride reminders are sent by the command api/index.php ride_reminders run
         //$data=$_POST;
         if ($this->session->userdata('username-admin') || $this->input->cookie('username-admin', false)) {
             $permission = $this->permission();
@@ -2871,6 +2771,10 @@ class Admin extends CI_Controller
 
     public function update_privacy_policy()
 {
+    if ($this->input->post('privacy_policy') === false || $this->input->post('driver_privacy_policy') === false) {
+        redirect('admin/edit_privacy_policy');
+    }
+
     // Customer Privacy Policy
     $data1['key'] = 'privacy-policy';
     $data1['value'] = $this->input->post('privacy_policy');
@@ -2897,7 +2801,11 @@ class Admin extends CI_Controller
     }
     public function not_admin()
     {
-
+        // Also the page for every unknown address: visitors without a login do not get the menu of the panel
+        if (!$this->session->userdata('username-admin')) {
+            show_404('', false);
+        }
+        $this->output->set_status_header(strtolower((string) $this->uri->segment(2)) == 'not_admin' ? 403 : 404);
         $this->load->view('admin-404');
     }
     public function role_management()
@@ -2920,7 +2828,7 @@ class Admin extends CI_Controller
 
         // print_r($_POST);die;
         // $status=$_POST['status'];
-        $ids = $_GET['driver_id'];
+        $ids = (int) $this->input->get_post('driver_id');
         $data = $this->db->query("UPDATE driver_details SET profile_status='1' WHERE id = " . $ids);
 
         if ($data) {
@@ -3470,6 +3378,10 @@ class Admin extends CI_Controller
 
     public function edit_terms_and_conditions()
 {
+    if ($this->input->post('customer_terms') === false || $this->input->post('driver_terms') === false) {
+        redirect('admin/terms_and_conditions');
+    }
+
     // Customer Terms
     $data1['key'] = 'terms-nd-conditions';
     $data1['value'] = $this->input->post('customer_terms');
@@ -4441,6 +4353,7 @@ class Admin extends CI_Controller
             if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
 
                 $template['car_details'] = $this->home->getAllCarmodel();
+                $template['list'] = $this->admin_list->run('vehicles');
                 $this->load->view('cab_model', $template);
             } else {
                 redirect('admin/not_admin');
@@ -4479,7 +4392,7 @@ class Admin extends CI_Controller
 
                 //$template['car_details'] = $this->home->get_incetive_list();
 
-                $this->load->view('notification');
+                $this->load->view('notification', array('list' => $this->admin_list->run('notifications')));
             } else {
                 redirect('admin/not_admin');
             }
@@ -4702,8 +4615,8 @@ class Admin extends CI_Controller
                 $this->session->set_flashdata('message_name', 'Date Is Not Valid');
                 redirect('admin/incent_list');
             } else {
-                $sql = "select * from incentive_add where ((start_date <= '$start_date' and end_date >= '$end_date') or (start_date < '$start_date' and end_date > '$start_date' and start_date < '$end_date' and end_date < '$end_date')) and type=0 and vehicle_type=$vehicle_type";
-                $query = $this->db->query($sql);
+                $sql = "select * from incentive_add where ((start_date <= ? and end_date >= ?) or (start_date < ? and end_date > ? and start_date < ? and end_date < ?)) and type=0 and vehicle_type=?";
+                $query = $this->db->query($sql, array($start_date, $end_date, $start_date, $start_date, $end_date, $end_date, $vehicle_type));
                 $inc_data = $query->result_array();
 
                 if (empty($inc_data)) {
@@ -4711,15 +4624,14 @@ class Admin extends CI_Controller
 
                     for ($i = 0; $i < count($data['driver_id']); $i++) {
 
-                        $sql_driver = "Select * from driver_details where id=" . $data['driver_id'][$i];
+                        $sql_driver = "Select * from driver_details where id=" . (int) $data['driver_id'][$i];
                         $query_driver = $this->db->query($sql_driver);
                         $driver_data = $query_driver->row();
 
                         $user_name = $driver_data->user_name;
                         $phone = $driver_data->phone;
                         $fcm_ids = $driver_data->device_id;
-                        $message = $message;
-                        $msg = "Hello $user_name ! 'Incentive Added Succesfully";
+                        $msg = "Hello $user_name ! Incentive Added Successfully";
                         $fcmMsg = array(
                             'title' => $msg,
                             'body' => $msg,
@@ -4771,8 +4683,8 @@ class Admin extends CI_Controller
         }
         $start_date = $data['start_date'];
         $end_date = $data['end_date'];
-        $sql = "select * from joining_bonus where ((start_date <= '$start_date' and end_date >= '$end_date') or (start_date < '$start_date' and end_date > '$start_date' and start_date < '$end_date' and end_date < '$end_date'))";
-        $query = $this->db->query($sql);
+        $sql = "select * from joining_bonus where ((start_date <= ? and end_date >= ?) or (start_date < ? and end_date > ? and start_date < ? and end_date < ?))";
+        $query = $this->db->query($sql, array($start_date, $end_date, $start_date, $start_date, $end_date, $end_date));
         $inc_data = $query->result_array();
 
         if (empty($inc_data)) {
@@ -4803,7 +4715,7 @@ class Admin extends CI_Controller
             ));
 
             $d = $this->session->flashdata('item');
-            redirect('admin/incent_list');
+            redirect('admin/joining_incentive');
         }
     }
 
@@ -4869,7 +4781,8 @@ class Admin extends CI_Controller
                         $driver_ids_specific = [];
 
                         foreach ($specific_users as $user) {
-                            list($type, $id) = explode('_', $user);
+                            list($type, $id) = explode('_', $user . '_');
+                            $id = (int) $id;
                             if ($type === 'passenger') {
                                 $passenger_ids[] = $id;
                             } elseif ($type === 'driver') {
@@ -4926,7 +4839,7 @@ class Admin extends CI_Controller
 
                     );
                     $response = $this->send_notification_new1($fcmMsg, $fcmid, []);
-                    if (is_array($response) && !empty($response[0]) && !isset($response[0]['error'])) {
+                    if (is_array($response) && !isset($response['error']) && !isset($response[0]['error'])) {
                         $sent_count++;
                     } else {
                         $failed_count++;
@@ -4942,7 +4855,7 @@ class Admin extends CI_Controller
                 'send_to' => $send_to,
                 'driver_id' => !empty($driver_ids) ? implode(',', $driver_ids) : '0',
                 'user_id' => !empty($user_ids) ? implode(',', $user_ids) : '0',
-                'user_type' => $recipient['user_type'],
+                'user_type' => isset($recipient) ? $recipient['user_type'] : '',
                 'address' => 'Admin Notification',
                 'booking_id' => 0,
                 'read_unread' => 0,
@@ -4979,7 +4892,7 @@ class Admin extends CI_Controller
 
     public function testNotification()
     {
-        $token = ['fp3zqnFJTbivDvsxt5T6kY:APA91bG7ufONwOVMm6XcuVYsfyoHFxJuRudnJtkxWv-GR-xNJox-A7XDIoYAzbFXx_4vQ_sOw2HpXtUquh7xy5YEPvwYhPrw-4ExgWy49JmqvgvA7rowx2E'];
+        $token = [(string) $this->input->post('device_id')];
         $fcmMsg = array(
             'title' => 'test',
             'body' => 'heyy there',
@@ -4992,38 +4905,7 @@ class Admin extends CI_Controller
 
     public function send_notification1($fcmMsg, $registrationIDs_chunks)
     {
-        $fcmFields = [];
-        //$registrationIDs_chunks1= json_encode($registrationIDs_chunks);
-        //print_r($registrationIDs_chunks);
-        $registrationIDs = $registrationIDs_chunks;
-
-        $fcmFields = array(
-            'registration_ids' => $registrationIDs, // expects an array of ids
-            'priority' => 'high',
-            'notification' => $fcmMsg,
-
-            //   'data' => $fcmMsg,
-        );
-        $server_key = "YOUR_FCM_SERVER_KEY";
-        $headers = array(
-            'Authorization: key=' . $server_key,
-            'Content-Type: application/json',
-        );
-
-        $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, 'https://fcm.googleapis.com/fcm/send');
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($fcmFields));
-        $result = curl_exec($ch);
-        curl_close($ch);
-
-        print_r($result);
-        die;
-
-        return $fcmFields;
+        return push_notification($fcmMsg, $registrationIDs_chunks);
     }
 
     public function edit_incentive()
@@ -5034,19 +4916,23 @@ class Admin extends CI_Controller
         }
         unset($data['submit']);
 
+        if (empty($data['id']) || empty($data['driver_id'])) {
+            $this->session->set_flashdata('message_name1', 'Driver Is Required');
+            redirect('admin/incent_list');
+        }
+
         $result = $this->home->edit_incentive($data);
 
         for ($i = 0; $i < count($data['driver_id']); $i++) {
 
-            $sql_driver = "Select * from driver_details where id=" . $data['driver_id'][$i];
+            $sql_driver = "Select * from driver_details where id=" . (int) $data['driver_id'][$i];
             $query_driver = $this->db->query($sql_driver);
             $driver_data = $query_driver->row();
 
             $user_name = $driver_data->user_name;
             $phone = $driver_data->phone;
             $fcm_ids = $driver_data->device_id;
-            $message = $message;
-            $msg = "Hello $user_name ! 'Incentive Added Succesfully";
+            $msg = "Hello $user_name ! Incentive Added Successfully";
             $fcmMsg = array(
                 'title' => $msg,
                 'body' => $msg,
@@ -5060,19 +4946,10 @@ class Admin extends CI_Controller
         //echo  $this->db->last_query();die;
         if ($result === 1) {
 
-            $this->session->set_flashdata('item', array(
-                'message' => 'Update Successfully',
-                'class' => 'success',
-            ));
-            $d = $d = $this->session->flashdata('item');
+            $this->session->set_flashdata('message_name', 'Update Successfully');
             redirect('admin/incent_list');
         } else {
-            $this->session->set_flashdata('item', array(
-                'message' => 'Server Error',
-                'class' => 'error',
-            ));
-
-            $d = $this->session->flashdata('item');
+            $this->session->set_flashdata('message_name1', 'Server Error');
             redirect('admin/incent_list');
         }
     }
@@ -5137,14 +5014,14 @@ class Admin extends CI_Controller
 
     public function edits_inc($id = "")
     {
-        $sql = "Select * from incentive_add where id=$id";
+        $sql = "Select * from incentive_add where id=" . (int) $id;
         $query = $this->db->query($sql);
         $template['inc'] = $query->row_array();
         $this->load->view('edit_incentive', $template);
     }
     public function edits_inc_joi($id = "")
     {
-        $sql = "Select * from joining_bonus where id=$id";
+        $sql = "Select * from joining_bonus where id=" . (int) $id;
         $query = $this->db->query($sql);
         $template['inc'] = $query->row_array();
         $this->load->view('edits_inc_joi', $template);
@@ -5152,7 +5029,7 @@ class Admin extends CI_Controller
 
     public function edits_inc_joi_user($id = "")
     {
-        $sql = "Select * from joining_bonus_user where id=$id";
+        $sql = "Select * from joining_bonus_user where id=" . (int) $id;
         $query = $this->db->query($sql);
         $template['inc'] = $query->row_array();
         $this->load->view('edits_inc_joi_user', $template);
@@ -5591,78 +5468,10 @@ class Admin extends CI_Controller
     }
     public function importdata()
     {
-
-        $filename = $_FILES["import_file"]["tmp_name"];
-        if ($_FILES["import_file"]["size"] > 0) {
-
-            //echo "<pre>";
-            $file = fopen($filename, "r");
-            $count = 0;
-
-            while (($csvData = fgetcsv($file, 10000, ",")) !== false) {
-                $export = array();
-                $update = array();
-                if ($count != 0) {
-
-                    $c = $this->db->query("select * from driver_details where phone='" . $csvData[4] . "'")->result_array();
-                    $car = $this->db->query("SELECT * FROM `car_categories` where car_type like '%" . $csvData[10] . "%'")->row();
-                    if (count($c) > 0) {
-
-                        $export = array(
-                            "name" => $csvData[1],
-                            "user_name" => $csvData[2],
-                            //"password"  =>  $csvData[3],
-                            "phone" => $csvData[4],
-                            "email" => $csvData[5],
-                            "car_no" => $csvData[6],
-                            "license_no" => $csvData[7],
-                            "rc_no" => $csvData[8],
-                            "car_type_id" => $car->id,
-                            "insurance_no" => $csvData[9],
-                            "address" => '',
-                            "gender" => '',
-                            "dob" => '',
-                            "anniversary_date" => '',
-                            "wallet_amount" => '',
-                            "user_status" => '',
-                            "type" => '',
-                            "rating" => 0,
-                            "device_id" => '1',
-                            "car_type" => $csvData[10],
-                        );
-                        $this->db->where('phone', $csvData[4]);
-                        $this->db->update("driver_details", $export);
-                    } else {
-                        $update = array(
-                            "name" => $csvData[1],
-                            "user_name" => $csvData[2],
-                            "password" => $csvData[3],
-                            "phone" => $csvData[4],
-                            "email" => $csvData[5],
-                            "car_no" => $csvData[6],
-                            "license_no" => $csvData[7],
-                            "rc_no" => $csvData[8],
-                            "car_type_id" => $car->id,
-                            "insurance_no" => $csvData[9],
-                            "address" => '',
-                            "gender" => '',
-                            "dob" => '',
-                            "anniversary_date" => '',
-                            "wallet_amount" => '',
-                            "user_status" => '',
-                            "type" => '',
-                            "rating" => 0,
-                            "device_id" => '1',
-                            "car_type" => $csvData[10],
-                        );
-
-                        $this->db->insert("driver_details", $update);
-                    }
-                }
-                $this->session->set_flashdata('item', 'done');
-                $count++;
-            }
-            fclose($file);
+        if (!empty($_FILES['import_file']['size']) && is_uploaded_file($_FILES['import_file']['tmp_name'])) {
+            $done = $this->home->import_drivers($_FILES['import_file']['tmp_name']);
+            $this->session->set_flashdata('item', 'done');
+            $this->session->set_flashdata('error_false', $done['added'] . ' added, ' . $done['updated'] . ' updated, ' . $done['skipped'] . ' skipped');
         }
         redirect("admin/import");
     }
@@ -5740,7 +5549,7 @@ class Admin extends CI_Controller
             'Car Type',
         );
 
-        $query = "SELECT id, name, username, password, phone, email, car_no, license_no, rc_no, insurance_no, car_type FROM driver_details ORDER BY id DESC";
+        $query = "SELECT id, name, user_name, '' AS password, phone, email, car_no, license_no, '' AS rc_no, insurance_no, car_type FROM driver_details ORDER BY id DESC";
         
         $this->export_handler->stream_csv($query, 'driver_export', $headers);
     }
@@ -5750,7 +5559,10 @@ class Admin extends CI_Controller
         if ($this->session->userdata('username-admin') || $this->input->cookie('username-admin', false)) {
             if (($this->session->userdata('role-admin') == 'admin') || ($this->session->userdata('role-admin') == 'subadmin')) {
                 $data = array();
-                $data['bookingdetails'] = $this->home->invoice($_GET);
+                $data['bookingdetails'] = $this->home->invoice(array('id' => (int) $this->input->get('id')));
+                if (empty($data['bookingdetails'])) {
+                    redirect('admin/dashboard');
+                }
                 // print_r($this->db->last_query());die;
                 $data['company_data'] = $this->home->getSettings($_GET);
 
@@ -5892,8 +5704,34 @@ class Admin extends CI_Controller
     }
 
 
+    /**
+     * The status buttons post the table and column they change: accept only the ones used by the pages.
+     */
+    private function status_change_allowed()
+    {
+        $allowed = array(
+            'booking_type' => 'status',
+            'car_model' => 'status',
+            'city' => 'status',
+            'joining_bonus_user' => 'status',
+            'driver_details' => 'is_active',
+            'incentive_add' => 'is_active',
+            'joining_bonus' => 'is_active',
+            'surge_charge' => 'is_active',
+        );
+        $table = (string) $this->input->post('table');
+        $id_field = $this->input->post('idField') ? trim($this->input->post('idField')) : 'id';
+
+        return isset($allowed[$table]) && $allowed[$table] === trim((string) $this->input->post('field')) && $id_field === 'id';
+    }
+
     public function updateStatus()
     {
+
+        if (!$this->status_change_allowed()) {
+            echo json_encode(array('isSuccess' => false));
+            return;
+        }
 
         $returnData = false;
 
@@ -5935,6 +5773,11 @@ class Admin extends CI_Controller
     public function updateStatus1()
     {
 
+        if (!$this->status_change_allowed()) {
+            echo json_encode(array('isSuccess' => false));
+            return;
+        }
+
         $returnData = false;
 
         $userId = $this->input->post('ids');
@@ -5947,40 +5790,32 @@ class Admin extends CI_Controller
 
         $field = $this->input->post('field');
 
-        $sql_driver = "Select * from driver_details where id=$userId";
-        $query_driver = $this->db->query($sql_driver);
-        $driver_data = $query_driver->row();
+        $driver_data = ($table == 'driver_details') ? $this->db->get_where('driver_details', array('id' => $userId))->row() : null;
 
-        if ($userStatus == '0') {
-            $status = 'Approved';
-        } else {
-            $status = 'DIapproved';
+        if (!empty($driver_data)) {
+            $status = ($userStatus == '0') ? 'Approved' : 'Disapproved';
+            $message = 'Your Account Is ' . $status;
+            $msg = "Hello " . $driver_data->user_name . " ! $message";
+
+            $fcmMsg = array(
+                'title' => $status,
+                'body' => $msg,
+                'android' => array(
+                    'channelId' => 'high_importance_channel',
+                ),
+            );
+            $this->send_notification_new($fcmMsg, $driver_data->device_id, $driver_data);
+
+            date_default_timezone_set("Asia/Calcutta");
+            $notify_data = array(
+                'title' => 'Profile ' . $status,
+                'added_notify_date' => date("Y-m-d H:i:s"),
+                'message' => $message,
+                'driver_id' => $userId,
+                'delete_status' => '0',
+            );
+            $this->db->insert('notification_message', $notify_data);
         }
-        $user_name = $driver_data->user_name;
-        $phone = $driver_data->phone;
-        $fcm_ids = $driver_data->device_id;
-        $message = 'Your Account Is ' . $status;
-        $msg = "Hello $user_name ! $message";
-
-        $fcmMsg = array(
-            'title' => 'Approved',
-            'body' => $msg,
-            'android' => array(
-                'channelId' => 'high_importance_channel',
-            ),
-        );
-        $this->send_notification_new($fcmMsg, $fcm_ids, $driver_data);
-
-
-        date_default_timezone_set("Asia/Calcutta");
-        $notify_data = array(
-            'title' => 'Profile Approved',
-            'added_notify_date' => date("Y-m-d H:i:s"),
-            'message' => $message,
-            'driver_id' => $userId,
-            'delete_status' => '0',
-        );
-        $this->db->insert('notification_message', $notify_data);
 
         if ((!empty($userId)) && (!empty($table))) {
 
@@ -6095,6 +5930,11 @@ class Admin extends CI_Controller
 
     public function updateStatus2()
     {
+        if (!$this->status_change_allowed()) {
+            echo json_encode(array('isSuccess' => false));
+            return;
+        }
+
         $returnData = false;
 
         $userId     = $this->input->post('ids', true);
@@ -6110,10 +5950,10 @@ class Admin extends CI_Controller
         }
 
         // Get driver data safely
-        $driver_data = $this->db->get_where('driver_details', ['id' => $userId])->row();
+        $driver_data = ($table == 'driver_details') ? $this->db->get_where('driver_details', ['id' => $userId])->row() : null;
+        $new_status  = ($userStatus == '1') ? '0' : '1'; // toggle
 
         if ($driver_data) {
-            $new_status   = ($userStatus == '1') ? '0' : '1'; // toggle
             $status_label = ($new_status == '1') ? 'Approved' : 'Disapproved';
 
             $user_name = $driver_data->user_name;
@@ -6163,6 +6003,11 @@ class Admin extends CI_Controller
     public function updateStatus_ins()
     {
 
+        if (!$this->status_change_allowed()) {
+            echo json_encode(array('isSuccess' => false));
+            return;
+        }
+
         $returnData = false;
 
         $userId = $this->input->post('ids');
@@ -6202,6 +6047,11 @@ class Admin extends CI_Controller
 
     public function updateStatus12()
     {
+
+        if (!$this->status_change_allowed()) {
+            echo json_encode(array('isSuccess' => false));
+            return;
+        }
 
         $returnData = false;
 
@@ -6245,10 +6095,20 @@ class Admin extends CI_Controller
 
         $category_id = $level1;
 
-        $result = $this->db->query('SELECT * FROM `car_model` WHERE car_type_id = "' . $category_id . '"')->result_array();
+        $result = $this->db->query('SELECT * FROM `car_model` WHERE car_type_id = ?', array($category_id))->result_array();
         //print_r($this->db->last_query());die;
 
         echo json_encode($result);
+    }
+
+    /**
+     * A posted report date as Y-m-d, or an empty string.
+     */
+    private function date_filter($name)
+    {
+        $date = (string) $this->input->post($name);
+
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) ? $date : '';
     }
 
     public function cash_payment()
@@ -6259,34 +6119,35 @@ class Admin extends CI_Controller
             $permission = $this->permission();
             if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
 
-                $from = $this->input->post("from");
-                $to = $this->input->post("to");
-                $driver_id = $this->input->post("driver_id");
+                $from = $this->date_filter("from");
+                $to = $this->date_filter("to");
+                $driver_id = (int) $this->input->post("driver_id");
 
                 $search = '';
-                $data["search"] = $search;
                 if (!empty($this->input->post("search"))) {
                     $search = $this->input->post("search");
                 }
 
                 // print_r($search);die;
+                $data["search"] = $search;
+                $data["from"] = $from;
+                $data["to"] = $to;
+
                 $todate = date("Y-m-d");
 
-                if ($search == '1' || $driver_id) {
+                if ($search == '1') {
                     $today_orders = $this->home->get_cash_payment(" bookingdetails.created_date = '" . $todate . "' and ", $driver_id);
-                    print_r($this->db->last_query());
-                    die;
 
                     // print_r($today_orders);die;
-                } elseif ($search == '2' || $driver_id) {
+                } elseif ($search == '2') {
                     $today_orders = $this->home->get_cash_payment("  MONTH(bookingdetails.created_date) = MONTH(NOW()) and", $driver_id);
                     //  print_r($this->db->last_query());die;
-                } elseif ($search == '3' || $driver_id) {
+                } elseif ($search == '3') {
                     $today_orders = $this->home->get_cash_payment("YEARWEEK(bookingdetails.created_date) = YEARWEEK(NOW()) and", $driver_id);
-                } elseif ($search == '4' || $driver_id) {
+                } elseif ($search == '4') {
                     $today_orders = $this->home->get_cash_payment(" bookingdetails.created_date >= '" . $from . "' AND bookingdetails.created_date <= '" . $to . "' and ", $driver_id);
                 } else {
-                    $today_orders = $this->home->get_cash_payment();
+                    $today_orders = $this->home->get_cash_payment("", $driver_id);
                     // print_r($this->db->last_query());die;
 
                 }
@@ -6317,31 +6178,34 @@ class Admin extends CI_Controller
             $permission = $this->permission();
             if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
 
-                $from = $this->input->post("from");
-                $to = $this->input->post("to");
-                $driver_id = $this->input->post("driver_id");
+                $from = $this->date_filter("from");
+                $to = $this->date_filter("to");
+                $driver_id = (int) $this->input->post("driver_id");
                 $search = '';
-                $data["search"] = $search;
                 if (!empty($this->input->post("search"))) {
                     $search = $this->input->post("search");
                 }
 
                 // print_r($search);die;
+                $data["search"] = $search;
+                $data["from"] = $from;
+                $data["to"] = $to;
+
                 $todate = date("Y-m-d");
 
-                if ($search == '1' || $driver_id) {
+                if ($search == '1') {
                     $today_orders = $this->home->get_online_payment("  bookingdetails.created_date = '" . $todate . "' and ", $driver_id);
 
                     // print_r($today_orders);die;
-                } elseif ($search == '2' || $driver_id) {
+                } elseif ($search == '2') {
                     $today_orders = $this->home->get_online_payment("  MONTH(bookingdetails.created_date) = MONTH(NOW()) and ", $driver_id);
                     //  print_r($this->db->last_query());die;
-                } elseif ($search == '3' || $driver_id) {
+                } elseif ($search == '3') {
                     $today_orders = $this->home->get_online_payment(" YEARWEEK(bookingdetails.created_date) = YEARWEEK(NOW()) and", $driver_id);
-                } elseif ($search == '4' || $driver_id) {
+                } elseif ($search == '4') {
                     $today_orders = $this->home->get_online_payment("  bookingdetails.created_date >= '" . $from . "' AND bookingdetails.created_date <= '" . $to . "'  and", $driver_id);
                 } else {
-                    $today_orders = $this->home->get_online_payment();
+                    $today_orders = $this->home->get_online_payment("", $driver_id);
                 }
                 $data["list"] = $today_orders;
 
@@ -6361,31 +6225,34 @@ class Admin extends CI_Controller
             $permission = $this->permission();
             if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
 
-                $from = $this->input->post("from");
-                $to = $this->input->post("to");
-                $driver_id = $this->input->post("driver_id");
+                $from = $this->date_filter("from");
+                $to = $this->date_filter("to");
+                $driver_id = (int) $this->input->post("driver_id");
                 $search = '';
-                $data["search"] = $search;
                 if (!empty($this->input->post("search"))) {
                     $search = $this->input->post("search");
                 }
 
                 // print_r($search);die;
+                $data["search"] = $search;
+                $data["from"] = $from;
+                $data["to"] = $to;
+
                 $todate = date("Y-m-d");
 
-                if ($search == '1' || $driver_id) {
+                if ($search == '1') {
                     $today_orders = $this->home->get_incentive_list("  wallet_transaction.date_added = '" . $todate . "' and ", $driver_id);
 
                     // print_r($today_orders);die;
-                } elseif ($search == '2' || $driver_id) {
+                } elseif ($search == '2') {
                     $today_orders = $this->home->get_incentive_list("  MONTH(wallet_transaction.date_added) = MONTH(NOW()) and ", $driver_id);
                     //  print_r($this->db->last_query());die;
-                } elseif ($search == '3' || $driver_id) {
+                } elseif ($search == '3') {
                     $today_orders = $this->home->get_incentive_list(" YEARWEEK(wallet_transaction.date_added) = YEARWEEK(NOW()) and", $driver_id);
-                } elseif ($search == '4' || $driver_id) {
+                } elseif ($search == '4') {
                     $today_orders = $this->home->get_incentive_list("  wallet_transaction.date_added >= '" . $from . "' AND wallet_transaction.date_added <= '" . $to . "'  and", $driver_id);
                 } else {
-                    $today_orders = $this->home->get_incentive_list();
+                    $today_orders = $this->home->get_incentive_list("", $driver_id);
                 }
                 $data["list"] = $today_orders;
 
@@ -6405,31 +6272,34 @@ class Admin extends CI_Controller
             $permission = $this->permission();
             if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
 
-                $from = $this->input->post("from");
-                $to = $this->input->post("to");
-                $driver_id = $this->input->post("driver_id");
+                $from = $this->date_filter("from");
+                $to = $this->date_filter("to");
+                $driver_id = (int) $this->input->post("driver_id");
                 $search = '';
-                $data["search"] = $search;
                 if (!empty($this->input->post("search"))) {
                     $search = $this->input->post("search");
                 }
 
                 // print_r($search);die;
+                $data["search"] = $search;
+                $data["from"] = $from;
+                $data["to"] = $to;
+
                 $todate = date("Y-m-d");
 
-                if ($search == '1' || $driver_id) {
+                if ($search == '1') {
                     $today_orders = $this->home->get_joining_list("  wallet_transaction.date_added = '" . $todate . "' and ", $driver_id);
 
                     // print_r($today_orders);die;
-                } elseif ($search == '2' || $driver_id) {
+                } elseif ($search == '2') {
                     $today_orders = $this->home->get_joining_list("  MONTH(wallet_transaction.date_added) = MONTH(NOW()) and ", $driver_id);
                     //  print_r($this->db->last_query());die;
-                } elseif ($search == '3' || $driver_id) {
+                } elseif ($search == '3') {
                     $today_orders = $this->home->get_joining_list(" YEARWEEK(wallet_transaction.date_added) = YEARWEEK(NOW()) and", $driver_id);
-                } elseif ($search == '4' || $driver_id) {
+                } elseif ($search == '4') {
                     $today_orders = $this->home->get_joining_list("  wallet_transaction.date_added >= '" . $from . "' AND wallet_transaction.date_added <= '" . $to . "'  and", $driver_id);
                 } else {
-                    $today_orders = $this->home->get_joining_list();
+                    $today_orders = $this->home->get_joining_list("", $driver_id);
                 }
                 $data["list"] = $today_orders;
 
@@ -6465,31 +6335,34 @@ class Admin extends CI_Controller
             $permission = $this->permission();
             if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
 
-                $driver_id = $this->input->post("driver_id");
-                $from = $this->input->post("from");
-                $to = $this->input->post("to");
+                $driver_id = (int) $this->input->post("driver_id");
+                $from = $this->date_filter("from");
+                $to = $this->date_filter("to");
                 $search = '';
-                $data["search"] = $search;
                 if (!empty($this->input->post("search"))) {
                     $search = $this->input->post("search");
                 }
 
                 // print_r($search);die;
+                $data["search"] = $search;
+                $data["from"] = $from;
+                $data["to"] = $to;
+
                 $todate = date("Y-m-d");
 
-                if ($search == '1' || $driver_id) {
+                if ($search == '1') {
                     $today_orders = $this->home->get_refferal("  wallet_transaction.date_added = '" . $todate . "' and ", $driver_id);
 
                     // print_r($today_orders);die;
-                } elseif ($search == '2' || $driver_id) {
+                } elseif ($search == '2') {
                     $today_orders = $this->home->get_refferal("  MONTH(wallet_transaction.date_added) = MONTH(NOW()) and ", $driver_id);
                     //  print_r($this->db->last_query());die;
-                } elseif ($search == '3' || $driver_id) {
+                } elseif ($search == '3') {
                     $today_orders = $this->home->get_refferal(" YEARWEEK(wallet_transaction.date_added) = YEARWEEK(NOW()) and", $driver_id);
-                } elseif ($search == '4' || $driver_id) {
+                } elseif ($search == '4') {
                     $today_orders = $this->home->get_refferal("  wallet_transaction.date_added >= '" . $from . "' AND wallet_transaction.date_added <= '" . $to . "'  and", $driver_id);
                 } else {
-                    $today_orders = $this->home->get_refferal();
+                    $today_orders = $this->home->get_refferal("", $driver_id);
                 }
                 $data["list"] = $today_orders;
 
@@ -6509,33 +6382,37 @@ class Admin extends CI_Controller
             $permission = $this->permission();
             if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
 
-                $from = $this->input->post("from");
-                $driver_id = $this->input->post("driver_id");
-                $to = $this->input->post("to");
+                $from = $this->date_filter("from");
+                $driver_id = (int) $this->input->post("driver_id");
+                $to = $this->date_filter("to");
                 $search = '';
-                $data["search"] = $search;
                 if (!empty($this->input->post("search"))) {
                     $search = $this->input->post("search");
                 }
 
                 //  print_r($driver_id);die;
+                $data["search"] = $search;
+                $data["from"] = $from;
+                $data["to"] = $to;
+
                 $todate = date("Y-m-d");
+                $driver_filter = $driver_id ? " assigned_for=" . $driver_id . " and" : "";
 
-                if ($search == '1' || $driver_id) {
+                if ($search == '1') {
 
-                    $today_orders = $this->home->get_driver_all_earning(" bookingdetails.created_date = '" . $todate . "' and assigned_for='" . $driver_id . "' and");
+                    $today_orders = $this->home->get_driver_all_earning(" bookingdetails.created_date = '" . $todate . "' and" . $driver_filter);
 
                     // print_r($this->db->last_query);die;
                     // print_r($today_orders);die;
-                } elseif ($search == '2' || $driver_id) {
-                    $today_orders = $this->home->get_driver_all_earning("  MONTH(bookingdetails.created_date) = MONTH(NOW()) and assigned_for='" . $driver_id . "' and");
+                } elseif ($search == '2') {
+                    $today_orders = $this->home->get_driver_all_earning("  MONTH(bookingdetails.created_date) = MONTH(NOW()) and" . $driver_filter);
                     //  print_r($this->db->last_query());die;
-                } elseif ($search == '3' || $driver_id) {
-                    $today_orders = $this->home->get_driver_all_earning(" YEARWEEK(bookingdetails.created_date) = YEARWEEK(NOW()) and assigned_for='" . $driver_id . "' and");
-                } elseif ($search == '4' || $driver_id) {
-                    $today_orders = $this->home->get_driver_all_earning("  bookingdetails.created_date >= '" . $from . "' AND bookingdetails.created_date <= '" . $to . "' and assigned_for='" . $driver_id . "' and");
+                } elseif ($search == '3') {
+                    $today_orders = $this->home->get_driver_all_earning(" YEARWEEK(bookingdetails.created_date) = YEARWEEK(NOW()) and" . $driver_filter);
+                } elseif ($search == '4') {
+                    $today_orders = $this->home->get_driver_all_earning("  bookingdetails.created_date >= '" . $from . "' AND bookingdetails.created_date <= '" . $to . "' and" . $driver_filter);
                 } else {
-                    $today_orders = $this->home->get_driver_all_earning();
+                    $today_orders = $this->home->get_driver_all_earning($driver_filter);
                 }
 
                 $data["list"] = $today_orders;
@@ -6547,6 +6424,7 @@ class Admin extends CI_Controller
 
                 //  $data['driver_list1'] = $this->home->get_driver_all_earning();
 
+                $data['action_token'] = $this->action_token();
                 $this->load->view('payout', $data);
             } else {
                 redirect('admin/not_admin');
@@ -6599,85 +6477,15 @@ class Admin extends CI_Controller
 
     public function send_notification_new($fcmMsg, $registrationIDs_chunks, $data_book)
     {
-
-        $fcmFields = [];
-        $registrationIDs[] = $registrationIDs_chunks;
-        $fcmFields = array(
-            'registration_ids' => $registrationIDs, // expects an array of ids
-            'priority' => 'high',
-            'notification' => $fcmMsg,
-            'data' => $data_book,
-        );
-        $server_key = "YOUR_FCM_SERVER_KEY";
-        $headers = array(
-            'Authorization: key=' . $server_key,
-            'Content-Type: application/json',
-        );
-
-        $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, 'https://fcm.googleapis.com/fcm/send');
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($fcmFields));
-        $result = curl_exec($ch);
-
-
-        curl_close($ch);
-        return $fcmFields;
+        if (empty($registrationIDs_chunks)) {
+            return null;
+        }
+        return push_notification($fcmMsg, $registrationIDs_chunks, $data_book);
     }
 
     public function send_notification_new1($fcmMsg, $registrationIDs, $data = [], $android = [])
     {
-
-        $registrationID = $registrationIDs[0];
-
-        $title = $fcmMsg['title'];
-        $body = $fcmMsg['body'];
-
-        $data['type'] = $fcmMsg['type'] ?? "";
-        $data['sound_check'] = $fcmMsg['sound_check'] ?? "false";
-
-        $android = [
-            "channelId" => $fcmMsg['android']['channelId'] ?? 'channel_sound_test',
-            "sound" => $fcmMsg['sound'] ?? "test.mp3",
-        ];
-
-        $payload = [
-            'token'   => [$registrationID],
-            'title'   => $title,
-            'body'    => $body,
-            'project' => 'ecorider',
-            'data'    => $data,
-            'android' => $android
-        ];
-
-        // return $payload;
-
-        $curl = curl_init();
-
-        curl_setopt_array($curl, array(
-            CURLOPT_URL => 'https://firebase.alphawizzserver.com/api/send-notification',
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_ENCODING => '',
-            CURLOPT_MAXREDIRS => 10,
-            CURLOPT_TIMEOUT => 15,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-            CURLOPT_CUSTOMREQUEST => 'POST',
-            CURLOPT_POSTFIELDS => json_encode($payload),
-            CURLOPT_HTTPHEADER => [
-                'Accept: application/json',
-                'Content-Type: application/json'
-            ],
-        ));
-
-        $response = curl_exec($curl);
-
-        curl_close($curl);
-        echo $response;
-        // return true;
+        return push_notification($fcmMsg, $registrationIDs, $data);
     }
 
 
@@ -6732,7 +6540,7 @@ class Admin extends CI_Controller
         if ($this->session->userdata('username-admin') || $this->input->cookie('username-admin', false)) {
             $permission = $this->permission();
             if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
-                $this->load->view('review_rating');
+                $this->load->view('review_rating', array('list' => $this->admin_list->run('reviews')));
             } else {
                 redirect('admin/not_admin');
             }
@@ -6742,12 +6550,18 @@ class Admin extends CI_Controller
     }
 
 
+    public function driver_earnings()
+    {
+        $this->require_page_access();
+        $this->load->view('driver_earnings', array('list' => $this->admin_list->run('driver_earnings')));
+    }
+
     public function admin_commission()
     {
         if ($this->session->userdata('username-admin') || $this->input->cookie('username-admin', false)) {
             $permission = $this->permission();
             if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
-                $this->load->view('admin_commission');
+                $this->load->view('admin_commission', array('list' => $this->admin_list->run('commission'), 'totals' => booking_state_totals($this->db)));
             } else {
                 redirect('admin/not_admin');
             }
@@ -6899,7 +6713,7 @@ class Admin extends CI_Controller
             $permission = $this->permission();
             if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
 
-                $driver_id = $_POST['driver_id'];
+                $driver_id = (int) $_POST['driver_id'];
                 $query_wallet_book = $this->db->query("SELECT * FROM transaction WHERE driver_id= $driver_id Order by  id desc");
 
                 $driver_data = $query_wallet_book->row_array();
@@ -6943,7 +6757,6 @@ class Admin extends CI_Controller
 
                     $this->db->insert('transaction', $data);
 
-                    $driver_id = $_POST['driver_id'];
                     $query_wallet_book = $this->db->query("SELECT * FROM wallet_transaction WHERE driver_id= $driver_id order by wallet_id desc limit 1");
 
                     $wallet_book_total = $query_wallet_book->row_array();
@@ -6982,7 +6795,7 @@ class Admin extends CI_Controller
                     $this->db->update('driver_details', $data_array);
 
                     if (!empty($_POST['pending'])) {
-                        $id = $_POST['tid'];
+                        $id = (int) $_POST['tid'];
                         $query_wallet_book1 = $this->db->query("SELECT * FROM last_transation WHERE id= $id order by id desc limit 1");
 
                         $wallet_book_total = $query_wallet_book1->row_array();
@@ -7020,8 +6833,7 @@ class Admin extends CI_Controller
                     $user_name = $driver_data->user_name;
                     $phone = $driver_data->phone;
                     $fcm_ids = $driver_data->device_id;
-                    $message = $message;
-                    $msg = "Hello $user_name ! 'Payment Transfer Successfully";
+                    $msg = "Hello $user_name ! Payment Transferred Successfully";
                     $fcmMsg = array(
                         'title' => $msg,
                         'body' => $msg,
@@ -7069,36 +6881,10 @@ class Admin extends CI_Controller
 
     public function user_transaction_history($id = '')
     {
-        if ($this->session->userdata('username-admin') || $this->input->cookie('username-admin', false)) {
+        $this->require_page_access();
 
-            $permission = $this->permission();
-            if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
-
-                if (!empty($id)) {
-                    $this->db->select('user_transactions.*, userdetails.username as user_name, userdetails.email as user_email, userdetails.mobile as user_phone');
-                    $this->db->from('user_transactions');
-                    $this->db->join('userdetails', 'userdetails.id = user_transactions.user_id', 'left');
-                    $this->db->where('user_transactions.user_id', $id);
-                    $query = $this->db->get();
-                    $data['transactions'] = $query->result_array();
-                } else {
-                    $this->db->select('user_transactions.*, userdetails.username as user_name, userdetails.email as user_email, userdetails.mobile as user_phone');
-                    $this->db->from('user_transactions');
-                    $this->db->join('userdetails', 'userdetails.id = user_transactions.user_id', 'left');
-                    $query = $this->db->get();
-                    $data['transactions'] = $query->result_array();
-                }
-
-
-                $this->load->view('transaction_history', $data);
-            } else {
-
-                redirect('admin/not_admin');
-            }
-        } else {
-
-            redirect('admin/index');
-        }
+        $fixed = $id !== '' ? array('customer' => (int) $id) : array();
+        $this->load->view('transaction_history', array('list' => $this->admin_list->run('transactions', $fixed)));
     }
 
 
@@ -7126,7 +6912,7 @@ class Admin extends CI_Controller
     public function send_notification_approve()
     {
         $message = $_POST['message'];
-        $ids = $_POST['driver_id'];
+        $ids = (int) $_POST['driver_id'];
         $data = $this->db->query("UPDATE driver_details SET profile_status='2' WHERE id = " . $ids);
 
         $sql_driver = "Select * from driver_details where id=$ids";
@@ -7161,7 +6947,7 @@ class Admin extends CI_Controller
             if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
                 $data = [];
                 if ($id) {
-                    $data['edit'] = $this->db->query('SELECT * FROM `schedules` WHERE `id` =' . $id)->row_array();
+                    $data['edit'] = $this->db->query('SELECT * FROM `schedules` WHERE `id` =' . (int) $id)->row_array();
                 }
 
                 $this->load->view('schedule', $data);
@@ -7354,7 +7140,7 @@ class Admin extends CI_Controller
 
     public function edit_shareIng_charge($id = "")
     {
-        $sql = "Select * from sharing_charge where id=$id";
+        $sql = "Select * from sharing_charge where id=" . (int) $id;
         $query = $this->db->query($sql);
         $template['inc'] = $query->row_array();
         $this->load->view('edit_shareIng_charge', $template);
@@ -7404,52 +7190,98 @@ class Admin extends CI_Controller
 
     public function payment_request()
     {
+        $this->require_page_access();
 
-        if ($this->session->userdata('username-admin') || $this->input->cookie('username-admin', false)) {
-            $permission = $this->permission();
-            if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
-
-                $today_orders1 = $this->home->get_payment_request();
-                $today_orders2 = $this->home->get_payment_request1();
-                $today_orders = array_merge($today_orders1, $today_orders2);
-                usort($today_orders, function ($a, $b) {
-                    return $b->payment_request_id - $a->payment_request_id;
-                });
-                $data["list"] = $today_orders;
-
-                $this->load->view('payment_request', $data);
-            } else {
-                redirect('admin/not_admin');
-            }
-        } else {
-            redirect('admin/index');
-        }
+        $this->load->view('payment_request', array(
+            'list' => $this->admin_list->run('withdrawals'),
+            'action_token' => $this->action_token(),
+        ));
     }
 
-    public function payment_request_approved($id, $driver_id)
+    /**
+     * A pending withdrawal request with its account, or a redirect when it was already processed.
+     * Customer requests carry user_id, driver requests carry driver_id.
+     */
+    private function pending_withdrawal($id)
     {
+        $request = $this->db->where('id', (int) $id)->where('status', '0')->get('send_widraw')->row_array();
+        $is_user = !empty($request) && empty($request['driver_id']);
+        $account = array();
+        if (!empty($request)) {
+            $account = $is_user
+                ? $this->db->select('id, username as user_name, device_id, wallet_amount')->where('id', $request['user_id'])->get('userdetails')->row_array()
+                : $this->db->select('id, user_name, device_id, wallet_amount')->where('id', $request['driver_id'])->get('driver_details')->row_array();
+        }
+
+        if (empty($account)) {
+            $this->session->set_flashdata('item', array(
+                'message' => 'This payment request was already processed.',
+                'class' => 'error',
+            ));
+            redirect('admin/payment_request');
+        }
+
+        return array('amount' => $request['amount'], 'account' => $account, 'key' => $is_user ? 'user_id' : 'driver_id', 'table' => $is_user ? 'userdetails' : 'driver_details');
+    }
+
+    /**
+     * Closes a request only while it is still pending, so a double click cannot process it twice.
+     */
+    private function close_withdrawal($id, $data)
+    {
+        // added_date is ON UPDATE CURRENT_TIMESTAMP: keep the date of the request
+        $this->db->set('added_date', 'added_date', false);
+        $this->db->where('id', (int) $id)->where('status', '0')->update('send_widraw', $data);
+        if ($this->db->affected_rows() == 0) {
+            $this->db->trans_complete();
+            $this->pending_withdrawal($id);
+        }
+
+        return true;
+    }
+
+    /**
+     * Wallet entry with the same fields as the request entry of the API: "balance" is the wallet after it.
+     */
+    private function add_withdrawal_entry($request, $note, $sign, $cr_dr = null)
+    {
+        date_default_timezone_set("Asia/Calcutta");
+        $now = date('Y-m-d H:i:s');
+
+        $this->db->insert('wallet_transaction', array(
+            $request['key'] => $request['account']['id'],
+            'balance' => $this->db->select('wallet_amount')->where('id', $request['account']['id'])->get($request['table'])->row('wallet_amount'),
+            'txn_amount' => $request['amount'],
+            'cr_dr' => $cr_dr,
+            'sign' => $sign,
+            'txn_date' => $now,
+            'date_modified' => $now,
+            'Note' => $note,
+            'incentive_status' => 0,
+            'booking_trip' => 0,
+            'admin_pay' => 0,
+            'incentive_bounus_status' => 0,
+            'time' => substr($now, 11),
+            'date_added' => substr($now, 0, 10),
+        ));
+    }
+
+    public function payment_request_approved($id, $driver_id = '')
+    {
+        $this->require_action_post('admin/payment_request');
+        $request = $this->pending_withdrawal($id);
 
         $data = array(
             'status' => '1',
         );
 
-        $res = $this->db->where('id', $id)->update('send_widraw', $data);
+        $res = $this->close_withdrawal($id, $data);
 
 
 
-        $sql = "SELECT * FROM `send_widraw` WHERE `send_widraw`.`id`=$id  ";
-        $query = $this->db->query($sql);
-        $user_val1 = $query->result_array();
-
-
-        $sql = "SELECT * FROM `driver_details` WHERE `driver_details`.`id`=$driver_id
-        ORDER BY `driver_details`.`id` DESC";
-        $query = $this->db->query($sql);
-        $user_val = $query->result_array();
-
-        $fcm_ids[] = $user_val[0]["device_id"];
-        $name = $user_val[0]["user_name"];
-        $title = "New order";
+        $fcm_ids[] = $request["account"]["device_id"];
+        $name = $request["account"]["user_name"];
+        $title = "Withdrawal Request";
         $msg = "Hello $name Your Withdrawal Request Approved";
         $fcmMsg = [
             "title" => $title,
@@ -7466,7 +7298,7 @@ class Admin extends CI_Controller
         $noti = [
             "title" => $title,
             "message" => $msg,
-            "driver_id" => @$user_val[0]["id"],
+            $request["key"] => $request["account"]["id"],
 
         ];
         $this->db->insert("notification_message", $noti);
@@ -7478,24 +7310,8 @@ class Admin extends CI_Controller
 
 
 
-        date_default_timezone_set("Asia/Calcutta");
-
-        $time = (date("H:i:s"));
-        $date = date("Y-m-d");
-
-        $userData = array(
-            'driver_id' => $user_val[0]["id"],
-            'balance' => $user_val1[0]['amount'],
-            'Note' => 'Withdrawal Request Approved by Admin',
-            'incentive_status' => 0,
-            'booking_trip' => 0,
-            'admin_pay' => 0,
-            'incentive_bounus_status' => 0,
-            'time' => $time,
-            'date_added' => $date,
-        );
-
-        $insert = $this->db->insert("wallet_transaction", $userData);
+        // the money was already debited when the driver sent the request, so no cr_dr here
+        $this->add_withdrawal_entry($request, 'Withdrawal Request Approved by Admin', '-');
         if ($res) {
             $this->session->set_flashdata('item', array(
                 'message' => 'Payment Request Approved',
@@ -7508,31 +7324,26 @@ class Admin extends CI_Controller
         exit();
     }
 
-    public function payment_request_disapproved($id, $driver_id)
+    public function payment_request_disapproved($id, $driver_id = '')
     {
+        $this->require_action_post('admin/payment_request');
 
-
-
-        $sql = "SELECT * FROM `send_widraw` WHERE `send_widraw`.`id`=$id
-            ORDER BY `send_widraw`.`id` DESC";
-        $query = $this->db->query($sql);
-        $user_val = $query->result_array();
-        $amount = $user_val[0]['amount'];
+        $request = $this->pending_withdrawal($id);
+        $amount = $request['amount'];
 
         $data = array(
             'status' => '2',
         );
 
-        $res = $this->db->where('id', $id)->update('send_widraw', $data);
+        $this->db->trans_start();
+        $res = $this->close_withdrawal($id, $data);
+        $this->db->query("UPDATE " . $request['table'] . " SET wallet_amount = ROUND(COALESCE(wallet_amount, 0) + ?, 2) WHERE id = ?", array($amount, $request['account']['id']));
+        $this->add_withdrawal_entry($request, 'Withdrawal Request Disapproved by Admin', '+', '+1');
+        $this->db->trans_complete();
 
-        $sql = "SELECT * FROM `driver_details` WHERE `driver_details`.`id`=$driver_id
-        ORDER BY `driver_details`.`id` DESC";
-        $query = $this->db->query($sql);
-        $user_val = $query->result_array();
-
-        $fcm_ids = $user_val[0]["device_id"];
-        $name = $user_val[0]["user_name"];
-        $title = "New order";
+        $fcm_ids = $request["account"]["device_id"];
+        $name = $request["account"]["user_name"];
+        $title = "Withdrawal Request";
         $msg = "Hello $name Your Withdrawal Request Disapproved";
         $fcmMsg = [
             "title" => $title,
@@ -7549,48 +7360,16 @@ class Admin extends CI_Controller
         $noti = [
             "title" => $title,
             "message" => $msg,
-            "driver_id" => @$user_val[0]["id"],
+            $request["key"] => $request["account"]["id"],
 
         ];
         $this->db->insert("notification_message", $noti);
         $this->send_notification_new($fcmMsg, $fcm_ids, $data);
 
 
-        $sql = "SELECT * FROM `driver_details` where id= $driver_id ";
-        $query = $this->db->query($sql);
-        $user_data = $query->row_array();
-
-
-        $wallet = $user_data['wallet_amount'] + $amount;
-
-        $data = array(
-            'wallet_amount' => $wallet,
-        );
-
-        $this->db->where('id', $driver_id);
-        $this->db->update('driver_details', $data);
-
-
-        date_default_timezone_set("Asia/Calcutta");
-
-        $time = (date("H:i:s"));
-        $date = date("Y-m-d");
-
-        $userData = array(
-            'driver_id' => $user_val[0]["id"],
-            'balance' => $amount,
-            'Note' => 'Withdrawal Request DisApproved by Admin',
-            'incentive_status' => 0,
-            'admin_pay' => 0,
-            'booking_trip' => 0,
-            'incentive_bounus_status' => 0,
-            'time' => $time,
-            'date_added' => $date,
-        );
-        $insert = $this->db->insert("wallet_transaction", $userData);
         if ($res) {
             $this->session->set_flashdata('item', array(
-                'message' => 'Payment Request DisApproved',
+                'message' => 'Payment Request Disapproved',
                 'class' => 'success',
             ));
             $d = $d = $this->session->flashdata('item');
@@ -7950,66 +7729,7 @@ class Admin extends CI_Controller
 
     public function refresh_chat_list()
     {
-        $query = $this->db->query("
-        SELECT cd.*, 
-            cr.reply_message as latest_reply,
-            cr.created_at as latest_reply_date,
-            cr.user_type as latest_reply_type,
-            (SELECT COUNT(*) FROM contact_replies WHERE contact_id = cd.id) as reply_count
-        FROM contact_details cd
-        LEFT JOIN contact_replies cr ON cd.id = cr.contact_id 
-            AND cr.created_at = (SELECT MAX(created_at) FROM contact_replies WHERE contact_id = cd.id)
-            WHERE (cd.booking_id IS NULL OR cd.booking_id = '' OR cd.booking_id = 0)
-        ORDER BY cd.created_at DESC
-    ");
-        $support_messages = $query->result();
-
-        $html = '';
-        if ($support_messages) {
-            foreach ($support_messages as $message) {
-                $has_replies = !empty($message->reply_count) && $message->reply_count > 0;
-                $latest_activity = $message->latest_reply_date ?: $message->created_at;
-                $preview_message = $message->latest_reply ?: $message->description;
-
-                $user_type_badge = '';
-                if (!empty($message->user_type)) {
-                    $badge_class = $message->user_type == 'driver' ? 'badge-info' : 'badge-primary';
-                    $user_type_badge = '<span class="badge ' . $badge_class . ' badge-sm ml-1">' . ucfirst($message->user_type) . '</span>';
-                }
-
-                $html .= '
-            <div class="support-item" data-id="' . $message->id . '"
-                data-email="' . $message->email . '"
-                data-name="' . $message->name . '"
-                data-user-type="' . ($message->user_type ?? 'user') . '">
-                <div class="d-flex justify-content-between align-items-start">
-                    <div class="flex-grow-1">
-                        <div class="user-info">
-                            ' . $message->name . '
-                            ' . $user_type_badge . '
-                        </div>
-                        <div class="preview-message">
-                            ' . (strlen($preview_message) > 50 ? substr($preview_message, 0, 50) . '...' : $preview_message) . '
-                        </div>
-                        <div class="message-date">
-                            ' . date('M j, g:i A', strtotime($latest_activity)) . '
-                            ' . ($has_replies ? '• ' . $message->reply_count . ' repl' . ($message->reply_count == 1 ? 'y' : 'ies') : '') . '
-                        </div>
-                    </div>
-                    <div class="text-right">
-                        ' . ($has_replies ? '<span class="badge badge-success">Replied</span>' : '<span class="badge badge-warning">New</span>') . '
-                    </div>
-                </div>
-            </div>';
-            }
-        } else {
-            $html = '<div class="support-item text-center text-muted">
-                    <i class="fa fa-comments-o fa-2x mb-2"></i>
-                    <p>No support messages found</p>
-                </div>';
-        }
-
-        echo $html;
+        $this->load->view('partials/support_items', array('list' => $this->admin_list->run('support')));
     }
 
 
@@ -8018,7 +7738,7 @@ class Admin extends CI_Controller
     {
 
         $message = $_POST['message'];
-        $ids = $_POST['driver_id'];
+        $ids = (int) $_POST['driver_id'];
         //$data=$this->db->query("UPDATE driver_details SET profile_status='2' WHERE id = " .$ids );
 
         $sql_driver = "Select * from driver_details where id=$ids";
@@ -8087,6 +7807,7 @@ class Admin extends CI_Controller
 
 
 
+                $data['list'] = $this->admin_list->run('cities');
                 $this->load->view('city_list', $data);
             } else {
                 redirect('admin/not_admin');
@@ -8250,20 +7971,36 @@ class Admin extends CI_Controller
         $car_model_id = $_POST['car_model'] ?? null;
 
         if (empty($city_name)) {
-            $this->session->set_flashdata('message_name', 'City name is required');
+            $this->session->set_flashdata('message_name1', 'City name is required');
             redirect('admin/city');
             return;
         }
 
         if (empty($car_model_id)) {
-            $this->session->set_flashdata('message_name', 'Vehicle is required');
+            $this->session->set_flashdata('message_name1', 'Vehicle is required');
             redirect('admin/city');
             return;
         }
 
 
+        $problem = '';
+        foreach (array('hourly_rate' => 'hourly rate', 'overtime_rate' => 'overtime rate', 'night_rate' => 'night rate', 'per_km_charge' => 'per KM charge') as $field => $label) {
+            $rate = trim((string) $this->input->post($field));
+            if ($rate !== '' && (!is_numeric($rate) || $rate < 0 || $rate > 100000)) {
+                $problem = 'Please enter a valid ' . $label . '.';
+            }
+        }
+        if ($this->db->where('id', (int) $car_model_id)->count_all_results('car_model') == 0) {
+            $problem = 'Vehicle is required';
+        }
+        if ($problem !== '') {
+            $this->session->set_flashdata('message_name1', $problem);
+            redirect('admin/city');
+            return;
+        }
+
         $this->db->from('city');
-        $this->db->where('LOWER(name)', $city_name);
+        $this->db->where('LOWER(TRIM(name))', $city_name);
         $this->db->where('car_model_id', $car_model_id);
         $this->db->where('status', '1');
 
@@ -8275,7 +8012,7 @@ class Admin extends CI_Controller
 
         if ($existing_city) {
             $this->session->set_flashdata(
-                'message_name',
+                'message_name1',
                 'City "' . ucfirst($city_name) . '" with selected Vehicle and Trip Type already exists!'
             );
             redirect('admin/city');
@@ -8289,8 +8026,7 @@ class Admin extends CI_Controller
             'hourly_rate'   => $_POST['hourly_rate'] ?? 0,
             'overtime_rate' => $_POST['overtime_rate'] ?? 0,
             'night_rate'    => $_POST['night_rate'] ?? 0,
-            'per_km_rate'    => $_POST['per_km_charge'] ?? 0,
-            'status'        => '1'
+            'per_km_rate'    => $_POST['per_km_charge'] ?? 0
         ];
 
         if (!empty($city_id)) {
@@ -8298,6 +8034,7 @@ class Admin extends CI_Controller
             $result  = $this->db->update('city', $data);
             $message = 'Updated successfully!';
         } else {
+            $data['status'] = '1';
             $result  = $this->db->insert('city', $data);
             $message = 'Added successfully!';
         }
@@ -8316,22 +8053,60 @@ class Admin extends CI_Controller
 
     public function assign_driver()
     {
-        $booking_id  = $_POST['booking_id'];
-        $driver_id  = $_POST['driver_id'];
+        $booking_id  = $this->input->post('booking_id');
+        $driver_id  = $this->input->post('driver_id');
 
-        $bookingData = $this->db->where('id', $booking_id)->get('bookingdetails')->row_array();
-        //driver_id
-        $data = [
-            'driver_id' => $driver_id,
-            "status" =>  "Completed",
-            "transaction" => "Cash"
-        ];
-        $this->db->where(['booking_id' => $booking_id, "delete_status" => 0])->update('notification_message', ["delete_status" => 1, "assigned_by" => 1, 'driver_id' => $driver_id]);
-        if ($this->db->where('id', $booking_id)->update('bookingdetails', $data)) {
-            redirect($_SERVER['HTTP_REFERER']);
-        } else {
-            redirect($_SERVER['HTTP_REFERER']);
+        if (empty($booking_id) || empty($driver_id)) {
+            redirect('admin/pointview');
         }
+
+        date_default_timezone_set("Asia/Calcutta");
+        // same state as when the driver accepts the ride in the app
+        $data = [
+            'accept_reject' => 1,
+            'assigned_for' => $driver_id,
+            'driver_id' => $driver_id,
+            'date_added' => date('Y-m-d H:i:s')
+        ];
+        // Same rules as when the driver accepts in the app (api/application/models/Ride_rules_model.php)
+        $this->db->trans_begin();
+        $problem = $this->driver_cannot_take_ride($driver_id);
+        if ($problem === '') {
+            $this->db->where('id', $booking_id)->where_in('accept_reject', [0, 5])
+                ->where_not_in('status', ['Cancelled', 'complete'])->update('bookingdetails', $data);
+            if ($this->db->affected_rows() == 0) {
+                $problem = 'This ride has already been accepted, completed or cancelled.';
+            }
+        }
+        if ($problem === '') {
+            $this->db->where(['booking_id' => $booking_id, "delete_status" => 0])->update('notification_message', ["delete_status" => 1, "assigned_by" => 1, 'driver_id' => $driver_id]);
+        }
+        if ($problem !== '' || $this->db->trans_status() === false) {
+            $this->db->trans_rollback();
+            $this->session->set_flashdata('assign_error', $problem !== '' ? $problem : 'Server Error');
+        } else {
+            $this->db->trans_commit();
+        }
+        redirect($_SERVER['HTTP_REFERER']);
+    }
+
+    // Returns why the driver cannot be given a ride, or '' when they can. Call inside a transaction.
+    private function driver_cannot_take_ride($driver_id)
+    {
+        $driver = $this->db->query("SELECT is_active, is_block, reject, profile_status FROM driver_details WHERE id = ? FOR UPDATE", [(int) $driver_id])->row_array();
+        if (empty($driver)) {
+            return 'Driver not found.';
+        }
+        // Approving a rejected profile sets profile_status to 1 but leaves reject at 1
+        $rejected = $driver['profile_status'] == 2 || ($driver['reject'] == 1 && $driver['profile_status'] != 1);
+        if ($driver['is_active'] != 1 || $driver['is_block'] == 1 || $rejected) {
+            return 'This driver is inactive, blocked or rejected.';
+        }
+        $active = $this->db->query("SELECT id FROM bookingdetails WHERE assigned_for = ? AND accept_reject IN (1, 6) AND status NOT IN ('Cancelled', 'complete') LIMIT 1", [(string) (int) $driver_id])->row_array();
+        if (!empty($active)) {
+            return 'This driver already has an active ride (Booking ID ' . $active['id'] . ').';
+        }
+        return '';
     }
     public function add_price()
     {
@@ -8401,7 +8176,23 @@ class Admin extends CI_Controller
     public function delete_city($id = '')
     {
 
-        $this->db->where('id', $id);
+        // Rates that bookings or customers refer to stay; "Inactive" takes them out of use
+        $city = $this->db->where('id', (int) $id)->get('city')->row_array();
+        if (!$city) {
+            $this->session->set_flashdata('message_name1', 'This city does not exist any more.');
+            redirect('admin/city');
+        }
+        $used = $this->db->query(
+            "SELECT (SELECT COUNT(*) FROM bookingdetails WHERE city_id = ? OR (LOWER(TRIM(city_name)) = LOWER(TRIM(?)) AND vehicle_id = ?)) AS bookings,
+                (SELECT COUNT(*) FROM userdetails WHERE city_id = ?) AS customers",
+            array((int) $id, $city['name'], (string) $city['car_model_id'], (string) (int) $id)
+        )->row_array();
+        if ($used['bookings'] > 0 || $used['customers'] > 0) {
+            $this->session->set_flashdata('message_name1', $city['name'] . ' (ID ' . (int) $id . ') is used by ' . (int) $used['bookings'] . ' bookings and ' . (int) $used['customers'] . ' customers, so it was not deleted. Set it to Inactive instead.');
+            redirect('admin/city');
+        }
+
+        $this->db->where('id', (int) $id);
         $result = $this->db->delete('city');
         if ($result == 1) {
 
@@ -8434,6 +8225,11 @@ class Admin extends CI_Controller
 
     public function weekly_pay_out()
     {
+        $this->require_action_post('admin/payout');
+        if ($this->db->like('crated_at', date('Y-m-d'), 'after')->count_all_results('last_transation') > 0) {
+            $this->session->set_flashdata('message_name1', 'The weekly payout was already recorded today.');
+            redirect('admin/payout');
+        }
 
         $driver_id = (isset($_POST['driver_id']) && !empty($_POST['driver_id'])) ? $_POST['driver_id'] : "0";
         $total_cash = (isset($_POST['total_cash']) && !empty($_POST['total_cash'])) ? $_POST['total_cash'] : "0";
@@ -8523,33 +8319,37 @@ class Admin extends CI_Controller
             $permission = $this->permission();
             if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
 
-                $from = $this->input->post("from");
-                $driver_id = $this->input->post("driver_id");
-                $to = $this->input->post("to");
+                $from = $this->date_filter("from");
+                $driver_id = (int) $this->input->post("driver_id");
+                $to = $this->date_filter("to");
                 $search = '';
-                $data["search"] = $search;
                 if (!empty($this->input->post("search"))) {
                     $search = $this->input->post("search");
                 }
 
                 //  print_r($driver_id);die;
+                $data["search"] = $search;
+                $data["from"] = $from;
+                $data["to"] = $to;
+
                 $todate = date("Y-m-d");
+                $driver_filter = $driver_id ? " assigned_for=" . $driver_id . " and" : "";
 
-                if ($search == '1' || $driver_id) {
+                if ($search == '1') {
 
-                    $today_orders = $this->home->get_driver_all_earning(" bookingdetails.created_date = '" . $todate . "' and assigned_for='" . $driver_id . "' and");
+                    $today_orders = $this->home->get_driver_all_earning(" bookingdetails.created_date = '" . $todate . "' and" . $driver_filter);
 
                     // print_r($this->db->last_query);die;
                     // print_r($today_orders);die;
-                } elseif ($search == '2' || $driver_id) {
-                    $today_orders = $this->home->get_driver_all_earning("  MONTH(bookingdetails.created_date) = MONTH(NOW()) and assigned_for='" . $driver_id . "' and");
+                } elseif ($search == '2') {
+                    $today_orders = $this->home->get_driver_all_earning("  MONTH(bookingdetails.created_date) = MONTH(NOW()) and" . $driver_filter);
                     //  print_r($this->db->last_query());die;
-                } elseif ($search == '3' || $driver_id) {
-                    $today_orders = $this->home->get_driver_all_earning(" YEARWEEK(bookingdetails.created_date) = YEARWEEK(NOW()) and assigned_for='" . $driver_id . "' and");
-                } elseif ($search == '4' || $driver_id) {
-                    $today_orders = $this->home->get_driver_all_earning("  bookingdetails.created_date >= '" . $from . "' AND bookingdetails.created_date <= '" . $to . "' and assigned_for='" . $driver_id . "' and");
+                } elseif ($search == '3') {
+                    $today_orders = $this->home->get_driver_all_earning(" YEARWEEK(bookingdetails.created_date) = YEARWEEK(NOW()) and" . $driver_filter);
+                } elseif ($search == '4') {
+                    $today_orders = $this->home->get_driver_all_earning("  bookingdetails.created_date >= '" . $from . "' AND bookingdetails.created_date <= '" . $to . "' and" . $driver_filter);
                 } else {
-                    $today_orders = $this->home->get_driver_all_earning();
+                    $today_orders = $this->home->get_driver_all_earning($driver_filter);
                 }
 
                 $data["list"] = $today_orders;
@@ -8574,16 +8374,19 @@ class Admin extends CI_Controller
             $permission = $this->permission();
             if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
 
-                $from = $this->input->post("from");
-                $driver_id = $this->input->post("driver_id");
+                $from = $this->date_filter("from");
+                $driver_id = (int) $this->input->post("driver_id");
 
-                $to = $this->input->post("to");
+                $to = $this->date_filter("to");
                 $search = '';
-                $data["search"] = $search;
                 if (!empty($this->input->post("search"))) {
                     $search = $this->input->post("search");
                 }
 
+
+                $data["search"] = $search;
+                $data["from"] = $from;
+                $data["to"] = $to;
 
                 $todate = date("Y-m-d");
 
@@ -8675,6 +8478,115 @@ class Admin extends CI_Controller
         }
     }
 
+    /**
+     * Adds money to a driver wallet and writes its wallet entry, both or neither.
+     * Returns an empty string, or the reason why nothing was added.
+     */
+    private function add_admin_recharge($driver_id, $amount, $token)
+    {
+        if (!is_string($amount) || !preg_match('/^\d{1,7}(\.\d{1,2})?$/D', $amount) || (float) $amount <= 0) {
+            return 'Invalid amount. Please enter more than 0, with at most two decimals.';
+        }
+        if (!is_string($driver_id) || !preg_match('/^[1-9]\d{0,9}$/D', $driver_id)) {
+            return 'Driver not found. No money was added.';
+        }
+        if (!is_string($token) || !preg_match('/^[0-9a-f]{32}$/D', $token)) {
+            return 'This page is out of date. No money was added. Please try again.';
+        }
+
+        // Who is logged in comes from the PHP session on the server, set in Model_admin::login(). The
+        // CodeIgniter session is only a signed browser cookie, so it must match and is not enough alone.
+        $admin = $this->db->query("SELECT id FROM adminlogin WHERE id = ? AND BINARY username = ? AND role = ?", array(
+            isset($_SESSION['admin_id']) ? (int) $_SESSION['admin_id'] : 0,
+            (string) $this->session->userdata('username-admin'),
+            (string) $this->session->userdata('role-admin'),
+        ))->row();
+        if (empty($admin)) {
+            return 'Your login could not be confirmed. No money was added. Please log out, log in again and retry.';
+        }
+
+        $txn_id = 'ADMIN_' . $token;
+        $error = '';
+        // a failed query must reach the rollback below instead of ending on the database error page
+        $db_debug = $this->db->db_debug;
+        $this->db->db_debug = false;
+        $this->db->trans_begin();
+
+        try {
+            // The lock makes a second request for this driver wait here, so it sees the entry of the first one.
+            $driver = $this->db->query("SELECT id FROM driver_details WHERE id = ? FOR UPDATE", array($driver_id));
+            if (!$driver) {
+                throw new Exception('driver not read');
+            }
+
+            if ($driver->num_rows() == 0) {
+                $error = 'Driver not found. No money was added.';
+            } else {
+                $entry = $this->db->query("SELECT wallet_id FROM wallet_transaction WHERE txn_id = ? LIMIT 1", array($txn_id));
+                if (!$entry) {
+                    throw new Exception('entries not read');
+                }
+                if ($entry->num_rows() > 0) {
+                    $error = 'This recharge was already added. It was not added a second time.';
+                }
+            }
+
+            if ($error === '') {
+                // Four decimals: older balances have them and must not be rounded by a recharge.
+                $this->db->query("UPDATE driver_details SET wallet_amount = ROUND(COALESCE(wallet_amount, 0) + ?, 4) WHERE id = ?", array($amount, $driver_id));
+                if ($this->db->affected_rows() !== 1) {
+                    throw new Exception('balance not updated');
+                }
+
+                // the driver app reads the balance from the latest wallet entry (same fields as the API recharge)
+                date_default_timezone_set("Asia/Calcutta");
+                $now = date('Y-m-d H:i:s');
+                $added = $this->db->insert('wallet_transaction', array(
+                    'driver_id' => (int) $driver_id,
+                    'txn_id' => $txn_id,
+                    'txn_amount' => (float) $amount,
+                    'cr_dr' => '+1',
+                    'sign' => '+',
+                    'status' => 'completed',
+                    'gateway_name' => 'RECHARGE',
+                    'balance' => $this->db->select('wallet_amount')->where('id', (int) $driver_id)->get('driver_details')->row('wallet_amount'),
+                    'txn_date' => $now,
+                    'date_modified' => $now,
+                    'Note' => 'Wallet Recharged by Admin',
+                    // only the ID: the driver app receives this field
+                    'description' => 'Admin ID ' . (int) $admin->id,
+                    'date_added' => substr($now, 0, 10),
+                ));
+                if (!$added || $this->db->affected_rows() !== 1) {
+                    throw new Exception('entry not written');
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('[ADMIN_RECHARGE] rolled back: ' . $e->getMessage());
+            $error = 'The recharge could not be saved. No money was added.';
+        }
+
+        try {
+            if ($error === '') {
+                $this->db->trans_commit();
+                if ($this->db->_error_number() != 0) {
+                    throw new Exception('commit not confirmed');
+                }
+            } else {
+                $this->db->trans_rollback();
+            }
+        } catch (Throwable $e) {
+            // connection lost: the database undoes an unfinished transaction itself
+            error_log('[ADMIN_RECHARGE] ' . $e->getMessage());
+            if ($error === '') {
+                $error = 'The recharge could not be confirmed. Please check the balance before you try again.';
+            }
+        }
+        $this->db->db_debug = $db_debug;
+
+        return $error;
+    }
+
     public function driver_wallet_recharge()
     {
         if ($this->session->userdata('username-admin') || $this->input->cookie('username-admin', false)) {
@@ -8682,22 +8594,21 @@ class Admin extends CI_Controller
             if (($this->session->userdata('role-admin') == 'admin') || ($permission == "access")) {
                 
                 if ($this->input->post('recharge_wallet')) {
-                    $driver_id = $this->input->post('driver_id');
-                    $recharge_amount = $this->input->post('amount');
-                    
-                    if ($driver_id && $recharge_amount > 0) {
-                        $this->db->query("UPDATE driver_details SET wallet_amount = wallet_amount + ".$recharge_amount." WHERE id = '".$driver_id."'");
-                        
+                    $error = $this->add_admin_recharge($this->input->post('driver_id'), $this->input->post('amount'), $this->input->post('recharge_token'));
+
+                    if ($error === '') {
                         $this->session->set_flashdata('success', 'Wallet recharged successfully!');
                     } else {
-                        $this->session->set_flashdata('error', 'Invalid amount');
+                        $this->session->set_flashdata('error', $error);
                     }
-                    
+
                     redirect('admin/driver_wallet_recharge');
                 }
                 
                 $data['drivers'] = $this->db->query("SELECT id, user_name, phone, wallet_amount FROM driver_details ORDER BY CAST(wallet_amount AS DECIMAL(10,2)) ASC")->result();
-                
+                // one number per opened page: the same form sent twice is credited once
+                $data['recharge_token'] = bin2hex(random_bytes(16));
+
                 $this->load->view('driver_wallet_recharge', $data);
             } else {
                 redirect('admin/not_admin');
@@ -8714,67 +8625,8 @@ class Admin extends CI_Controller
      */
     public function export_admin_commission_pdf()
     {
-        if (!($this->session->userdata('username-admin') || $this->input->cookie('username-admin', false))) {
-            redirect('admin/index');
-            return;
-        }
-        
-        $permission = $this->permission();
-        if (($this->session->userdata('role-admin') != 'admin') && ($permission != "access")) {
-            redirect('admin/not_admin');
-            return;
-        }
-
-        try {
-            // Build the query to get admin commission data
-            $sql = "SELECT 
-                        b.id as trip_id,
-                        b.base_fare,
-                        b.gst_amount,
-                        b.night_charge,
-                        (b.base_fare + b.gst_amount + b.night_charge) as total_amount,
-                        b.admin_commision,
-                        b.status,
-                        b.created_date as date
-                    FROM bookingdetails b
-                    ORDER BY b.created_date DESC
-                    LIMIT 10000";
-            
-            // Get total count
-            $count_result = $this->db->query("SELECT COUNT(*) as total FROM bookingdetails");
-            if (!$count_result) {
-                throw new Exception("Failed to get total count: " . $this->db->error['message']);
-            }
-            $total_records = $count_result->row()->total;
-            
-            // Fetch data
-            $result = $this->db->query($sql);
-            if (!$result) {
-                throw new Exception("Failed to fetch data: " . $this->db->error['message']);
-            }
-            
-            // Prepare data for view
-            $data['data'] = $result->result_array();
-            $data['total_records'] = $total_records;
-            
-            // Clear any previous output
-            if (ob_get_contents()) ob_clean();
-            
-            // Set header for HTML download
-            header('Content-Type: text/html; charset=utf-8');
-            header('Content-Disposition: attachment; filename="admin_commission_' . date('Y-m-d_His') . '.html"');
-            header('Pragma: no-cache');
-            header('Expires: 0');
-            
-            // Output the view as HTML (user can print/save as PDF)
-            echo $this->load->view('admin_commission_report_html', $data, true);
-            exit;
-            
-        } catch (Exception $e) {
-            log_message('error', 'PDF Export Error: ' . $e->getMessage());
-            $this->session->set_flashdata('error', 'Error generating report: ' . $e->getMessage());
-            redirect('admin/admin_commission');
-        }
+        // kept for old links: the report is made by the list itself, with the filters of the URL
+        redirect('admin/admin_commission?' . http_build_query(array('export' => 'html') + $_GET));
     }
 
     /**
@@ -8783,60 +8635,7 @@ class Admin extends CI_Controller
      */
     public function export_user_transaction_history_pdf()
     {
-        if (!($this->session->userdata('username-admin') || $this->input->cookie('username-admin', false))) {
-            redirect('admin/index');
-            return;
-        }
-        
-        $permission = $this->permission();
-        if (($this->session->userdata('role-admin') != 'admin') && ($permission != "access")) {
-            redirect('admin/not_admin');
-            return;
-        }
-
-        try {
-            // Build the query to get user transaction history
-            $sql = "SELECT 
-                        ut.id,
-                        u.username,
-                        u.mobile,
-                        u.email,
-                        ut.booking_id,
-                        ut.amount,
-                        ut.payment_mode,
-                        ut.transaction_id,
-                        ut.created_at as date
-                    FROM user_transactions ut
-                    LEFT JOIN userdetails u ON ut.user_id = u.id
-                    ORDER BY ut.created_at DESC
-                    LIMIT 10000";  // Limit to prevent excessive data load
-            
-            // Get total count
-            $count_result = $this->db->query("SELECT COUNT(*) as total FROM user_transactions");
-            $total_records = $count_result->row()->total;
-            
-            // Fetch data
-            $result = $this->db->query($sql);
-            
-            // Prepare data for view
-            $data['data'] = $result->result_array();
-            $data['total_records'] = $total_records;
-            
-            // Set header for HTML download
-            header('Content-Type: text/html; charset=utf-8');
-            header('Content-Disposition: attachment; filename="transaction_history_' . date('Y-m-d_His') . '.html"');
-            header('Pragma: no-cache');
-            header('Expires: 0');
-            
-            // Output the view as HTML (user can print/save as PDF)
-            echo $this->load->view('user_transaction_report_html', $data, true);
-            exit;
-            
-        } catch (Exception $e) {
-            log_message('error', 'Report Export Error: ' . $e->getMessage());
-            $this->session->set_flashdata('error', 'Error generating report: ' . $e->getMessage());
-            redirect('admin/user_transaction_history');
-        }
+        redirect('admin/user_transaction_history?' . http_build_query(array('export' => 'html') + $_GET));
     }
 }
 

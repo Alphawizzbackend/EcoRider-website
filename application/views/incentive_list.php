@@ -122,7 +122,7 @@ else{
             <div class="col-md-7 align-self-center">
                 <ol class="breadcrumb">
                     <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                    <li class="breadcrumb-item">Cabs</li>
+                    <li class="breadcrumb-item">Incentive</li>
                     <li class="breadcrumb-item active">Add Incentive & List</li>
                 </ol>
             </div>
@@ -181,7 +181,7 @@ else{
                                 </div>
                                 <div class="col-md-6">
                                     <div class="form-group">
-                                        <label>From Date</label>
+                                        <label>End Date</label>
                                         <input name="end_date" type="date" id="datepicker1" class="form-control" onclick="test12(this);" required>
                                     </div>
                                 </div>

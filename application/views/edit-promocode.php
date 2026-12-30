@@ -45,7 +45,7 @@
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
                 <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                <li class="breadcrumb-item">PM</li>
+                <li class="breadcrumb-item">Promocode Management</li>
                 <li class="breadcrumb-item active">Edit</li>
             </ol>
         </div>
@@ -67,6 +67,9 @@
             <div class="box-header with-border">
                 <h3 class="box-title"></h3>
                 <div class="promo-add"></div>
+                <?php if ($this->session->flashdata('error')) { ?>
+                    <div class="alert alert-danger"><?php echo $this->session->flashdata('error'); ?></div>
+                <?php } ?>
             </div>
             <!-- /.box-header -->
             <div class="col-md-12">
@@ -74,7 +77,7 @@
                     <div class="card-body">
                         <!-- -->
                         <?php
-                        $id = $_GET['idp'];
+                        $id = (int) $_GET['idp'];
                         $query = $this->db->query("SELECT * FROM  promocode WHERE  id ='$id'");
                         $row = $query->row(' promocode');
                         ?>
@@ -84,7 +87,7 @@
                                     <div class="form-group">
                                         <label>Promo Code</label>
                                         <input class="form-control" value="<?php echo $row->id; ?>" name="id" id="id" type="hidden">
-                                        <input class="form-control regcom" value="<?php echo $row->promocode; ?>" placeholder="Promo Code" name="promocode" id="promocode">
+                                        <input class="form-control regcom" value="<?php echo html_escape($row->promocode); ?>" placeholder="Promo Code" name="promocode" id="promocode">
                                         <label id="promocode-error" class="error" for="promocode"></label>
                                     </div>
                                     </div>
@@ -98,10 +101,8 @@
                                                $driver_id = explode(",", $row->user_id);
                                             ?>
                                         <select class="fav_clr form-control" name="user_id[]" multiple="multiple"  >
-                                            <option value="all" >all</option>
+                                            <option value="all" <?php if (in_array('all', $driver_id)) echo 'selected="selected"'; ?>>all</option>
                                            <?php foreach ($driver_details as $diver) { ?>
-                                                                                                   
-                                                                                                    ?>  
                                             
                                             <option value="<?php echo $diver['id'] ?>" <?php if (in_array($diver['id'], $driver_id)) echo 'selected="selected"'; ?>><?php echo $diver['username'] ?></option>
                                            <?php } ?>
@@ -134,7 +135,7 @@
                                     <div class="form-group">
                                         <label class="promo_amount">No Of Uses</label>
                                  
-                                        <input class="form-control regcom" placeholder="no of users" type="number" min="0" name="no_users"  value="<?php echo $row->no_users; ?>" >
+                                        <input class="form-control regcom" placeholder="No. of users" type="number" min="0" name="no_users"  value="<?php echo html_escape($row->no_users); ?>" >
                                     </div>
                                 </div>
 
@@ -155,7 +156,7 @@
                                     <div class="form-group">
                                     <label class="promo_amount" id="promo_amo">Amount</label>
                                         <p id="demo"></p>
-                                        <input class="form-control regcom sample" value="<?php echo $row->amount; ?>" name="amount" id="amount" type="number" min="0">
+                                        <input class="form-control regcom sample" value="<?php echo html_escape($row->amount); ?>" name="amount" id="amount" type="number" min="0">
                                     </div>
                                 </div>
 
@@ -168,7 +169,7 @@
                                             <div class="input-group-append">
                                                 <!-- <span class="input-group-text"><i class="icon-calender"></i></span> -->
                                             </div>
-                                            <input type="number" class="form-control pull-right datepicker regcom" id="datepicker" placeholder="Min Booking Amount" name="min_order_amount"  value="<?php echo $row->min_order_amount; ?>">
+                                            <input type="number" class="form-control pull-right datepicker regcom" id="datepicker" placeholder="Min Booking Amount" name="min_order_amount"  value="<?php echo html_escape($row->min_order_amount); ?>">
                                         </div>
                                         <label id="startdate-error" class="error" for="startdate"></label>
                                         <!-- /.input group -->
@@ -182,7 +183,7 @@
                                             <div class="input-group-append">
                                                 <!-- <span class="input-group-text"><i class="icon-calender"></i></span> -->
                                             </div>
-                                            <input type="number" id="datepicker"  class="form-control pull-right datepicker regcom" placeholder="Max Booking Amount" name="max_order_amount"  value="<?php echo $row->max_order_amount; ?>" >
+                                            <input type="number" id="datepicker"  class="form-control pull-right datepicker regcom" placeholder="Max Booking Amount" name="max_order_amount"  value="<?php echo html_escape($row->max_order_amount); ?>" >
                                         </div>
                                         <label id="enddate-error" class="error" for="enddate"></label>
                                         <!-- /.input group -->
@@ -203,7 +204,7 @@
                                     <div class="col-md-6">
                                         <div class="form-group">
                                             <label>Message</label>
-                                            <textarea name="message" class="form-control" rows="3"><?php echo $row->message; ?></textarea>
+                                            <textarea name="message" class="form-control" rows="3"><?php echo html_escape($row->message); ?></textarea>
                                             <!-- <input class="form-control regcom"  placeholder="message" type="text" min="0" name="message" id="amount"> -->
                                         </div>
                                     </div>
@@ -252,7 +253,7 @@
                                 <div class="col-md-6">
                                     <div class="form-group">
                                         <label>Select Vehicle Type</label>
-                                        <select class="form-control regcom select2" style="width: 100%;" name="vehicle_type" required>
+                                        <select class="form-control regcom select2" style="width: 100%;" name="vehicle_type">
                                         <option value="">Select Type</option>
                                             <option <?php if ($row->vehicle_type == '1') echo 'selected'; ?> value="1">Bike</option>
                                             <option <?php if ($row->vehicle_type == '2') echo 'selected'; ?> value="2" >Car</option>
@@ -389,7 +390,7 @@ function myFunction() {
 <script type="text/javascript">
   $(document).ready(function(){
     
-     var multipleCancelButton = new Choices('#choices-multiple-remove-button', {
+     if ($('#choices-multiple-remove-button').length) var multipleCancelButton = new Choices('#choices-multiple-remove-button', {
         removeItemButton: true
       }); 
      

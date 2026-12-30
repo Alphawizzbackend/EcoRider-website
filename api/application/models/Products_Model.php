@@ -96,6 +96,55 @@ class Products_Model extends CI_Model {
 
 
 
+    // Saves a customer's review of the driver of a completed ride.
+    // Returns 1 when saved, 2 when the same review was already saved, 0 on a database error, or the reason for the customer.
+    // Fills in the driver (from the booking), the cleaned rating and the comment.
+    public function add_ride_review(&$review_data)
+    {
+        $rating = trim((string) $review_data['rating']);
+        if (!is_numeric($rating) || $rating < 1 || $rating > 5) {
+            return 'Please give a rating from 1 to 5 stars';
+        }
+        $review_data['rating'] = number_format(round($rating * 2) / 2, 1);
+        $comment = trim((string) $review_data['comment']);
+        $review_data['comment'] = $comment === '' ? 'No Comments' : mb_substr($comment, 0, 1000, 'UTF-8');
+        $review_data['user_id'] = (int) $review_data['user_id'];
+        $review_data['booking_id'] = (int) $review_data['booking_id'];
+
+        $this->db->trans_begin();
+        // The lock makes a second tap wait, so one booking can never get two reviews
+        $booking = $this->db->query(
+            "SELECT user_id, assigned_for, status, accept_reject FROM bookingdetails WHERE id = ? FOR UPDATE",
+            [$review_data['booking_id']]
+        )->row_array();
+
+        $result = null;
+        if (empty($booking) || (int) $booking['user_id'] !== $review_data['user_id']) {
+            $result = 'Booking not found';
+        } elseif (strtolower((string) $booking['status']) !== 'complete' || (string) $booking['accept_reject'] !== '3' || (int) $booking['assigned_for'] <= 0) {
+            $result = 'You can rate the driver after the ride is completed';
+        } else {
+            $review_data['driver_id'] = (int) $booking['assigned_for'];
+            $old = $this->db->where('booking_id', $review_data['booking_id'])->get($this->review_table)->row_array();
+            if ($old) {
+                $same = (float) $old['rating'] == (float) $review_data['rating'] && $old['comment'] === $review_data['comment'];
+                $result = $same ? 2 : 'You have already rated this ride';
+            }
+        }
+        if ($result !== null) {
+            $this->db->trans_rollback();
+            return $result;
+        }
+
+        $this->db->insert($this->review_table, $review_data);
+        if ($this->db->trans_status() === false) {
+            $this->db->trans_rollback();
+            return 0;
+        }
+        $this->db->trans_commit();
+        return 1;
+    }
+
     public function Post_User_Reviews($review_data){
 
        $this->status = 0;

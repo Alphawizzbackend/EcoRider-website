@@ -51,7 +51,7 @@
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
                 <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                <li class="breadcrumb-item">PM</li>
+                <li class="breadcrumb-item">Promocode Management</li>
                 <li class="breadcrumb-item active">Add Promo Code</li>
             </ol>
         </div>
@@ -125,7 +125,7 @@
                                     <div class="form-group">
                                         <label class="promo_amount">No Of Uses</label>
 
-                                        <input class="form-control regcom" placeholder="no of users" type="number" min="0" name="no_users" required>
+                                        <input class="form-control regcom" placeholder="No. of users" type="number" min="0" name="no_users" required>
                                     </div>
                                 </div>
 
@@ -443,7 +443,7 @@
 <script type="text/javascript">
     $(document).ready(function() {
 
-        var multipleCancelButton = new Choices('#choices-multiple-remove-button', {
+        if ($('#choices-multiple-remove-button').length) var multipleCancelButton = new Choices('#choices-multiple-remove-button', {
 
             removeItemButton: true
         });

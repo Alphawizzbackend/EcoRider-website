@@ -4,6 +4,7 @@ class Home extends CI_Controller
 	public function __construct()
 {
 parent::__construct();
+closed_page('This page is closed. Please use the EcoRider app.');
 $this->load->model('home_model');
 $this->load->helper('url');
 date_default_timezone_set("Asia/Calcutta");

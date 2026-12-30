@@ -39,9 +39,9 @@
                         <div class="card-body">
                             <div class="form-group">
                                 <label>Address<span class="star text-danger">*</span></label>
-                                <textarea id="searchTextField2" class="form-control" name="address" rows="3"
+                                <input type="text" id="searchTextField2" class="form-control" name="address"
                                     data-parsley-error-message="Please Enter Your Address" placeholder="Enter Address"
-                                    required></textarea>
+                                    required>
                             </div>
                         </div>
                     </div>
@@ -80,9 +80,6 @@
             <div class="container-fluid">
                 <div class="row mb-2">
                     <div class="col-sm-6">
-                        <h4>View Order Map</h4>
-                    </div>
-                    <div class="col-sm-6">
 
 
                         <div class="col-sm-12">
@@ -97,15 +94,11 @@
                                     // print_r($vendor);
                                 ?>
                                     <input type="hidden" class="userlatlng"
-                                        value="<?= $vendor['user_name'] ?>|<?= $vendor['latitude'] ?>|<?= $vendor['longitude'] ?>|<?= $vendor['car_type'] ?>|<?= $vendor['user_image'] ?>|<?= $vendor['phone'] ?>">
+                                        value="<?= htmlspecialchars(implode('|', array(str_replace('|', ' ', (string) $vendor['user_name']), $vendor['latitude'], $vendor['longitude'], $vendor['car_type'], $vendor['user_image'], $vendor['phone']))) ?>">
                                 <?php endforeach; ?>
                             <?php endif; ?>
 
                             <input type="hidden" id="zoom" value="12">
-                            <ol class="breadcrumb float-sm-right">
-                                <li class="breadcrumb-item"><a href="<?= base_url('admin/home') ?>">Home</a></li>
-                                <li class="breadcrumb-item active">Area</li>
-                            </ol>
                         </div>
                     </div>
                 </div>
@@ -190,7 +183,6 @@
                 var zoom = '5';
                 var distance = '10';
                 var features = [];
-                var user_name = "Sandeep Gathiya";
                 var marker = [];
                 var markercontent = [];
                 var infocontent = [];
@@ -210,36 +202,16 @@
                     zoom: zoom
                 });
 
-                const myLatLng = {
-                    lat: 22.740280,
-                    lng: 75.855953
-                };
-
-                /* User Marker */
-                marker = new google.maps.Marker({
-                    position: myLatLng,
-                    icon: '<?= base_url('uploads/user-marker.png') ?>',
-                    title: 'Sandeep Gathiya',
-                    fillColor: '#000000',
-                    label: {
-                        text: 'User',
-                        color: 'blue',
-                        fontSize: '8px',
-                        fontWeight: ''
-                    },
-                    labelAnchor: new google.maps.Point(22, 0),
-                    map: map
-                });
-
                 $('.userlatlng').each(function(ind, elm) {
 
 
                     var seller = $(elm).val().split('|');
 
-                    var seller_name = seller[0]
+                    var seller_name = $('<i>').text(seller[0]).html();
 
                     var seller_lat = parseFloat(seller[1])
                     var seller_lng = parseFloat(seller[2])
+                    if (isNaN(seller_lat) || isNaN(seller_lng)) return;
 
                     var vehicle = parseFloat(seller[3])
                     var user_image = seller[4]
@@ -260,13 +232,6 @@
                             },
 
                             fillColor: '#000000',
-                            label: {
-
-                                color: 'green',
-                                fontSize: '8px',
-                                fontWeight: ''
-                            },
-                            labelAnchor: new google.maps.Point(22, 0),
                             map: map
                         });
 
@@ -325,13 +290,6 @@
                             icon: '<?= base_url('upload/Group 13261.png') ?>',
 
                             fillColor: '#000000',
-                            label: {
-
-                                color: 'green',
-                                fontSize: '8px',
-                                fontWeight: ''
-                            },
-                            labelAnchor: new google.maps.Point(22, 0),
                             map: map
                         });
 

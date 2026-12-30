@@ -2,7 +2,7 @@
 <div class="page-wrapper">
 	<div class="row page-titles">
 		<div class="col-md-5 align-self-center">
-			<h3><?= ucfirst($type) ?> Referral History</h3> 
+			<h3 class="text-themecolor"><?= ucfirst($type) ?> Referral History</h3> 
 		</div>
 		<div class="col-md-7 align-self-center">
 			<ol class="breadcrumb">
@@ -29,6 +29,12 @@
 				<div class="card">
 					<div class="card-body">
 
+						<?php if ($this->session->flashdata('error_false')) { ?>
+							<div class="alert alert-success"><?= $this->session->flashdata('error_false') ?></div>
+						<?php } ?>
+						<?php if ($this->session->flashdata('error_true')) { ?>
+							<div class="alert alert-danger"><?= $this->session->flashdata('error_true') ?></div>
+						<?php } ?>
 						<form method="post" action="<?= base_url('admin/refferal_setting_update'); ?>">
 							<input type="hidden" name="id" value="<?= $reffer->id ?>">
 
@@ -76,10 +82,12 @@
 								<div class="col-sm-6">
 									<div class="form-group">
 										<label for="type" class="mr-2 font-weight-bold">Referral Type:</label>
-										<select name="type" id="type" class="form-control mr-3" onchange="this.form.submit()">
-											<option value="User" <?= ($type == 'User') ? 'selected' : ''; ?>>User</option>
-											<option value="Driver" <?= ($type == 'Driver') ? 'selected' : ''; ?>>Driver</option>
-										</select>
+										<input type="hidden" name="type" value="<?= Admin_list::e($type) ?>">
+<select id="type" class="form-control mr-3" onchange="window.location.href = this.value">
+<?php foreach (array('User', 'Driver') as $option) { ?>
+<option value="<?= base_url('admin/view_all_refral_history/' . $option) ?>" <?= $type === $option ? 'selected' : '' ?>><?= $option ?></option>
+<?php } ?>
+</select>
 									</div>
 								</div>
 
@@ -101,48 +109,49 @@
 			<div class="col-12 bottom_pagination">
 				<div class="card">
 					<div class="card-body">
-						<div class="table-responsive m-t-40">
+						<div><p>
+<?php foreach ($list['totals'] as $label => $sum) { ?><strong><?= $label ?>:</strong> ₹<?= number_format((float) $sum, 2) ?> &nbsp; <?php } ?>
+</p>
+<?php $this->load->view('partials/list_filter', array('list' => $list)); ?>
+<div class="table-responsive">
+<table id="referralList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
+<thead>
+<tr>
+<th>ID</th>
+<th>Referrer Name</th>
+<th>Referrer Mobile</th>
+<th>Friend Name</th>
+<th>Friend Mobile</th>
+<th>Ride ID</th>
+<th>Referrer Bonus</th>
+<th>Friend Bonus</th>
+<th>Status</th>
+<th>Date</th>
+</tr>
+</thead>
+<tbody>
+<?php foreach ($list['rows'] as $row1) { ?>
+<tr>
+<td class="center"><?= Admin_list::e($row1['id']) ?></td>
+<td class="center"><?= Admin_list::e($row1['referrer_name'] ?? 'Deleted (ID ' . $row1['referral_id'] . ')') ?></td>
+<td class="center"><?= Admin_list::e($row1['referrer_mobile'] ?? '-') ?></td>
+<td class="center"><?= Admin_list::e($row1['friend_name'] ?? 'Deleted (ID ' . $row1['friend_id'] . ')') ?></td>
+<td class="center"><?= Admin_list::e($row1['friend_mobile'] ?? '-') ?></td>
+<td class="center"><?= Admin_list::e($row1['ride_id'] ?? '-') ?></td>
+<td class="center"><?= Admin_list::e($row1['referral_bonus'] ?? '0') ?></td>
+<td class="center"><?= Admin_list::e($row1['friend_bonus'] ?? '0') ?></td>
+<td class="center"><?= Admin_list::e(ucfirst((string) $row1['status'])) ?></td>
+<td><?= date('d-m-Y h:i A', strtotime($row1['created_at'])) ?></td>
+</tr>
+<?php }
+if (!$list['rows']) { ?>
+<tr><td colspan="10" class="text-center">No records match.</td></tr>
+<?php } ?>
+</tbody>
+</table>
+</div>
+<?php $this->load->view('partials/list_pager', array('list' => $list)); ?>
 
-							<table id="referralTable" class="table table-bordered display nowrap">
-
-								<thead>
-									<tr>
-										<th>#</th>
-										<th>Referrer Name</th>
-										<th>Referrer Mobile</th>
-										<th>Friend Name</th>
-										<th>Friend Mobile</th>
-										<th>Ride ID</th>
-										<th>Referrer Bonus</th>
-										<th>Friend Bonus</th>
-										<th>Status</th>
-										<th>Date</th>
-									</tr>
-								</thead>
-								<tbody>
-									<?php if (!empty($list)) {
-										$i = 1;
-										foreach ($list as $row) { ?>
-											<tr>
-												<td><?= $i++; ?></td>
-												<td><?= $row['referrer_name'] ?? '-'; ?></td>
-												<td><?= $row['referrer_mobile'] ?? '-'; ?></td>
-												<td><?= $row['friend_name'] ?? '-'; ?></td>
-												<td><?= $row['friend_mobile'] ?? '-'; ?></td>
-												<td><?= $row['ride_id'] ?? '-'; ?></td>
-												<td><?= $row['referral_bonus'] ?? '0'; ?></td>
-												<td><?= $row['friend_bonus'] ?? '0'; ?></td>
-												<td><?= $row['status'] ?? 'rewarded'; ?></td>
-												<td><?= date('d-m-Y H:i A', strtotime($row['created_at'])); ?></td>
-											</tr>
-										<?php }
-									} else { ?>
-										<tr>
-											<td colspan="10">No referral history found.</td>
-										</tr>
-									<?php } ?>
-								</tbody>
-							</table>
 
 
 						</div>
@@ -160,64 +169,9 @@
 
 
 
-<!-- <script>
-	$(function() {
-		$(document).on('click', "#example23 .delete", function() {
-			var r = confirm("Are you sure want to delete the Taxi details ");
-			if (r == true) {
-				var th = $(this);
-				var id = $(this).attr('title');
-				$.ajax({
-					url: '<?php echo base_url(); ?>admin/delete_taxi',
-					type: 'post',
-					data: {
-						'id': id
-					},
-					success: function(cancel) {
-						$(".editbook").show();
-						console.log(cancel);
-						if (cancel == 1) {
-							$(".editbook").html('<p class="success">Delete Successfully</p>');
-							setTimeout(function() {
-								$(".editbook").hide();
-							}, 3000);
-							th.hide();
-							location.reload();
-						} else {
-							$(".editbook").html('<p class="error">Error!! </p>');
-							setTimeout(function() {
-								$(".editbook").hide();
-							}, 3000);
-						}
-					}
-				});
-			}
-		});
 
-	});
-</script> -->
 
-<script>
-$(document).ready(function() {
 
-    var table = $('#referralTable').DataTable({
-        scrollX: true,
-        scrollCollapse: true,
-        autoWidth: false,   
-        dom: 'Bfrtip',
-        buttons: ['csv', 'excel', 'pdf'],
-        responsive: false,  
-        pageLength: 10,
-        order: [],
-        language: {
-            searchPlaceholder: "Search referrals...",
-            search: ""
-        }
-    });
-
-    table.columns.adjust().draw();
-});
-</script>
 
 
 <?php include "includes/admin-footer.php";  ?>

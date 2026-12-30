@@ -158,7 +158,7 @@
 
                     <?php } ?>
                      
-                <!--         <p><?php echo $_GET['amount']?></p> -->
+                <!--         <p><?php echo (float) $_GET['amount']?></p> -->
                             <div class="row">
                              
                               
@@ -222,7 +222,7 @@
 
                                     <div class="form-group add_user1">
                                         <label>Total Amount</label>
-                                        <input type="text" class="form-control regcom sample" placeholder="amount" name='amount' value="<?php echo $_GET['amount']?>" id="myTextbox1" readonly>
+                                        <input type="text" class="form-control regcom sample" placeholder="amount" name='amount' value="<?php echo (float) $_GET['amount']?>" id="myTextbox1" readonly>
                                     </div>
 
 
@@ -420,10 +420,10 @@ $("#myTextbox1").on("input", function() {
 
 
     $('#num1').keyup(function(){
-        var amo= "<?php echo $_GET['amount']?>";
-  if ($(this).val() > <?php echo $_GET['amount']?>){
+        var amo= "<?php echo (float) $_GET['amount']?>";
+  if ($(this).val() > <?php echo (float) $_GET['amount']?>){
     // alert("No numbers above "+amo);
-    $(this).val('<?php echo $_GET['amount']?>');
+    $(this).val('<?php echo (float) $_GET['amount']?>');
   }
 });
 </script>

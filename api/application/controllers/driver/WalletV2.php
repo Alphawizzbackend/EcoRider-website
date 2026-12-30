@@ -21,11 +21,41 @@ class WalletV2 extends REST_Controller
         
         $this->load->database();
         $this->load->model('WalletModel');
+        $this->load->library('razorpay_service');
         
         ini_set('upload_max_filesize', '10M');
         ini_set('post_max_size', '10M');
         ini_set('max_input_time', 300);
         ini_set('max_execution_time', 300);
+    }
+
+    /**
+     * POST: Create the Razorpay order for a wallet top-up. Call it before opening the payment page.
+     *
+     * @param int $driver_id - Driver ID (required)
+     * @param float $amount - Amount in rupees (required)
+     * @return json - order_id, key_id and amount in paise for the payment page
+     */
+    public function create_order_post()
+    {
+        $driver_id = (int) $this->post('driver_id');
+        $amount = $this->post('amount');
+        if (!is_numeric($amount) || $amount < 1 || $amount > $this->max_topup_amount) {
+            return $this->response(['status' => false, 'message' => 'Please enter a valid amount'], REST_Controller::HTTP_OK);
+        }
+        if (!$this->WalletModel->getDriver($driver_id)) {
+            return $this->response(['status' => false, 'message' => 'Driver not found'], REST_Controller::HTTP_OK);
+        }
+        $order = $this->razorpay_service->create_order($this->payment_owner($driver_id, (int) round($amount * 100)));
+        if (!$order) {
+            return $this->response(['status' => false, 'message' => 'Online payment is not available right now. Please try again later.'], REST_Controller::HTTP_OK);
+        }
+        return $this->response(['status' => true, 'message' => 'Order created', 'data' => $order], REST_Controller::HTTP_OK);
+    }
+
+    private function payment_owner($driver_id, $amount_paise)
+    {
+        return ['user_type' => 'driver', 'user_id' => $driver_id, 'purpose' => 'wallet', 'amount_paise' => $amount_paise, 'reference' => 'topup'];
     }
 
     /**
@@ -41,8 +71,8 @@ class WalletV2 extends REST_Controller
      * @param string $razorpay_payment_id - Razorpay payment ID (required)
      * 
      * Optional Parameters:
-     * @param string $razorpay_order_id - Razorpay order ID
-     * @param string $signature - Razorpay signature for verification
+     * @param string $order_id - Razorpay order ID from create_order (required for success)
+     * @param string $signature - Razorpay signature (required for success)
      * @param string $error_message - Error message if failed
      * @param string $error_code - Error code if failed
      * 
@@ -100,34 +130,46 @@ class WalletV2 extends REST_Controller
 
         // 4. If payment successful, FIRST record transaction, THEN credit wallet
         if (strtolower($payment_status) === 'success') {
-            // Record transaction in database
-            $transaction_result = $this->WalletModel->recordTransaction(
-                $driver_id,
-                $amount,
-                strtolower($payment_status),
-                $razorpay_payment_id,
-                $error_message,
-            );
 
-            if (!$transaction_result['success']) {
+            if ($amount <= 0 || trim($razorpay_payment_id) === '') {
                 return $this->response(
                     [
                         'status' => false,
-                        'message' => 'Failed to record transaction',
-                        'error_code' => 'TRANSACTION_RECORD_FAILED'
+                        'message' => 'Valid amount and payment ID are required',
+                        'error_code' => 'INVALID_REQUEST'
                     ],
-                    REST_Controller::HTTP_INTERNAL_SERVER_ERROR
+                    REST_Controller::HTTP_BAD_REQUEST
                 );
             }
 
-            // Credit wallet
-            $credit_result = $this->WalletModel->creditWallet(
-                $driver_id,
-                $amount,
-                $razorpay_payment_id
+            // The same payment must be credited only once, also when the request is sent twice at the same time
+            // The amount comes from the order that this server created, not from the app
+            $order_id = trim((string) $this->post('order_id'));
+            $razorpay_payment_id = trim($razorpay_payment_id);
+            $amount_paise = $this->razorpay_service->order_amount($order_id);
+            $check = $this->razorpay_service->check_payment(
+                $this->payment_owner($driver_id, $amount_paise),
+                $order_id,
+                $razorpay_payment_id,
+                $this->post('signature')
             );
+            if (!in_array($check['result'], ['paid', 'used'], true)) {
+                return $this->response(
+                    [
+                        'status' => false,
+                        'message' => $order_id === '' ? 'Please update the app to add money online.' : $check['message'],
+                        'error_code' => $check['result'] === 'pending' ? 'PAYMENT_PENDING' : 'PAYMENT_NOT_VERIFIED'
+                    ],
+                    REST_Controller::HTTP_OK
+                );
+            }
+            $amount = $amount_paise / 100;
+            // A repeated request for the same payment gets the same good answer, without a second credit
+            $credited = $check['result'] === 'used'
+                || $this->WalletModel->creditOnlinePayment($driver_id, $amount, $razorpay_payment_id, $check['id'])
+                || $this->razorpay_service->is_used($check['id']);
 
-            if ($credit_result['success']) {
+            if ($credited) {
                 $updated_driver = $this->WalletModel->getDriver($driver_id);
                 $new_balance = round(floatval($updated_driver['wallet_amount']), 2);
                 $was_negative = $previous_balance < 0;
@@ -170,9 +212,9 @@ class WalletV2 extends REST_Controller
                             'requested_amount' => round(floatval($amount), 2),
                             'previous_balance' => $previous_balance,
                             'payment_status' => 'success',
-                            'transaction_recorded' => true,
+                            'transaction_recorded' => false,
                             'credit_failed' => true,
-                            'note' => 'Transaction recorded but wallet credit failed. Contact support.',
+                            'note' => 'The wallet credit failed. Contact support.',
                             'timestamp' => date('Y-m-d H:i:s')
                         ]
                     ],
@@ -291,6 +333,12 @@ class WalletV2 extends REST_Controller
 
         $transactions = $this->WalletModel->getTransactionHistory($driver_id, $limit, $offset);
         $total = $this->WalletModel->getTransactionCount($driver_id);
+
+        // Entries written in the same second (ride credit + commission debit): newest entry first,
+        // because the app takes the balance from the latest entry
+        usort($transactions, function ($a, $b) {
+            return strcmp((string) $b['date_modified'], (string) $a['date_modified']) ?: $b['wallet_id'] - $a['wallet_id'];
+        });
 
         $this->response(
             [
@@ -573,9 +621,11 @@ class WalletV2 extends REST_Controller
                 "txn_amount" => round($amount, 2),
                 "cr_dr" => "+1",
                 "sign" => "+",
-                "type" => "credit",
                 "status" => "completed",
                 "gateway_name" => "RECHARGE",
+                "balance" => $new_balance,
+                "txn_date" => date("Y-m-d H:i:s"),
+                "date_modified" => date("Y-m-d H:i:s"),
                 "note" => "Manual recharge for negative balance recovery",
                 "date_added" => date("Y-m-d H:i:s")
             ]);

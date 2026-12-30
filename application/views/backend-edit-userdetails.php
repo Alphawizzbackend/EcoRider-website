@@ -37,7 +37,7 @@
          <div class="card">
             <div class="card-body">
                <!-- -->
-			   <?php   $id = $_GET['id2'];
+			   <?php   $id = (int) $_GET['id2'];
                            $query = $this->db->query("SELECT * FROM  adminlogin WHERE  id ='$id'");
                            $row = $query->row('adminlogin'); ?>
                <form role="form" method="post" id="signupForm" name="signupForm">
@@ -53,7 +53,7 @@
 						<div class="col-md-6">
 						  <div class="form-group">
 							 <label>Password</label>
-							 <input class="form-control regcom " type="password" placeholder="Username" name="password" id="signup-password" value="<?php echo $row->password; ?>" >
+							 <input class="form-control regcom " type="password" placeholder="Leave empty to keep the password" name="password" id="signup-password" autocomplete="new-password" value="" >
 						  </div>
 						</div>
 						<div class="col-md-6">
@@ -104,8 +104,7 @@ $("#signupForm").validate({
 			minlength: 2
 		},
 		password: {
-			required: true,
-			minlength: 5
+			minlength: 8
 		},
 		email: {
 			required: true,

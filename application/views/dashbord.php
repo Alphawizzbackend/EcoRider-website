@@ -1,7 +1,7 @@
 <?php include "includes/admin_header.php"; ?>
 <style>
    .dashblock .card { margin: 10px 10px 0 0; }
-   .dashboard-stat h3 { font-size: 28px; font-weight: 700; margin: 10px 0 5px; }
+   .dashboard-stat h3 { font-size: 22px; font-weight: 600; margin: 5px 0 5px; }
    .dashboard-stat h5 { font-size: 14px; color: #666; margin: 0; }
    .chart-card { min-height: 320px; }
    .chart-wrap { position: relative; height: 260px; }
@@ -20,7 +20,10 @@
       </div>
    </div>
 
+   <?php $range = http_build_query(array_filter($filter)); // the lists open with the filters of the dashboard ?>
    <div class="container-fluid dashblock dashboardCard">
+      
+      <?php if ($filter_error !== '') { ?><div class="alert alert-danger mt-2"><?php echo htmlspecialchars($filter_error); ?></div><?php } ?>
       <div class="row">
          <div class="col-xl-3 col-lg-4 col-md-6 col-12">
             <div class="card pull-up dashboard-stat">
@@ -45,9 +48,9 @@
          <div class="col-xl-3 col-lg-4 col-md-6 col-12">
             <div class="card pull-up dashboard-stat">
                <div class="card-body">
-                  <a href="<?php echo site_url('admin/pointview'); ?>">
+                  <a href="<?php echo Admin_list::e(site_url('admin/pointview') . '?accept_reject=start' . ($range ? '&' . $range : '')); ?>">
                      <h3 id="stat-active-bookings"><?php echo (int) $active_bookings; ?></h3>
-                     <h5>Active Bookings</h5>
+                     <h5>On Going Bookings</h5>
                   </a>
                </div>
             </div>
@@ -55,7 +58,7 @@
          <div class="col-xl-3 col-lg-4 col-md-6 col-12">
             <div class="card pull-up dashboard-stat">
                <div class="card-body">
-                  <a href="<?php echo site_url('admin/pointview'); ?>">
+                  <a href="<?php echo Admin_list::e(site_url('admin/pointview') . '?accept_reject=all' . ($range ? '&' . $range : '')); ?>">
                      <h3 id="stat-total-bookings"><?php echo (int) $total_bookings; ?></h3>
                      <h5>All Bookings</h5>
                   </a>
@@ -65,9 +68,9 @@
          <div class="col-xl-3 col-lg-4 col-md-6 col-12">
             <div class="card pull-up dashboard-stat">
                <div class="card-body">
-                  <a href="<?php echo site_url('admin/admin_commission'); ?>">
+                  <a href="<?php echo Admin_list::e(site_url('admin/admin_commission') . '?accept_reject=complete' . ($range ? '&' . $range : '')); ?>">
                      <h3 id="stat-total-earnings">₹<?php echo number_format($total_earnings, 2); ?></h3>
-                     <h5>Total Earnings</h5>
+                     <h5>Commission Earned (completed rides)</h5>
                   </a>
                </div>
             </div>
@@ -75,9 +78,9 @@
          <div class="col-xl-3 col-lg-4 col-md-6 col-12">
             <div class="card pull-up dashboard-stat">
                <div class="card-body">
-                  <a href="<?php echo site_url('admin/admin_commission'); ?>">
+                  <a href="<?php echo Admin_list::e(site_url('admin/admin_commission') . '?accept_reject=complete&day=today' . ($filter['city'] !== '' ? '&city=' . urlencode($filter['city']) : '')); ?>">
                      <h3 id="stat-today-earnings">₹<?php echo number_format($today_earnings, 2); ?></h3>
-                     <h5>Today Earnings</h5>
+                     <h5>Commission Earned Today</h5>
                   </a>
                </div>
             </div>
@@ -85,9 +88,19 @@
          <div class="col-xl-3 col-lg-4 col-md-6 col-12">
             <div class="card pull-up dashboard-stat">
                <div class="card-body">
-                  <a href="<?php echo site_url('admin/admin_commission'); ?>">
+                  <a href="<?php echo Admin_list::e(site_url('admin/admin_commission') . '?accept_reject=disputed' . ($range ? '&' . $range : '')); ?>">
+                     <h3 id="stat-review-earnings">₹<?php echo number_format($review_earnings, 2); ?></h3>
+                     <h5>Commission To Review (not counted)</h5>
+                  </a>
+               </div>
+            </div>
+         </div>
+         <div class="col-xl-3 col-lg-4 col-md-6 col-12">
+            <div class="card pull-up dashboard-stat">
+               <div class="card-body">
+                  <a href="<?php echo site_url('admin/payment_request') . '?status=pending'; ?>">
                      <h3 id="stat-pending-payments"><?php echo (int) $pending_payments; ?></h3>
-                     <h5>Pending Payments</h5>
+                     <h5>Pending Withdrawal Requests</h5>
                   </a>
                </div>
             </div>
@@ -118,7 +131,7 @@
          <div class="col-lg-4 col-md-12">
             <div class="card chart-card">
                <div class="card-body">
-                  <h4 class="card-title">Earnings (Last 7 Days)</h4>
+                  <h4 class="card-title">Commission Earned (<?php echo reset($earnings_chart)['date'] . ' - ' . end($earnings_chart)['date']; ?>)</h4>
                   <div class="chart-wrap">
                      <canvas id="earningsChart"></canvas>
                   </div>
@@ -128,7 +141,8 @@
          <div class="col-lg-4 col-md-12">
             <div class="card chart-card">
                <div class="card-body">
-                  <h4 class="card-title">Bookings by Type</h4>
+                  <h4 class="card-title">Bookings by Trip Type</h4>
+                  <p id="bookingTypeEmpty" class="text-muted small mb-0" style="display: none;">No data available</p>
                   <div class="chart-wrap">
                      <canvas id="bookingTypeChart"></canvas>
                   </div>
@@ -206,15 +220,16 @@
          statusChart = new Chart(statusCtx.getContext('2d'), {
             type: 'doughnut',
             data: {
-               labels: ['Pending', 'Ongoing', 'Completed', 'Cancelled'],
+               labels: ['Pending', 'Ongoing', 'Completed', 'Cancelled', 'Needs review'],
                datasets: [{
                   data: [
                      bookingStatus.pending,
                      bookingStatus.ongoing,
                      bookingStatus.completed,
-                     bookingStatus.cancelled
+                     bookingStatus.cancelled,
+                  bookingStatus.disputed
                   ],
-                  backgroundColor: ['#ffc107', '#17a2b8', '#28a745', '#dc3545']
+                  backgroundColor: ['#ffc107', '#17a2b8', '#28a745', '#dc3545', '#6c757d']
                }]
             },
             options: {
@@ -271,6 +286,7 @@
                }
             }
          });
+         $('#bookingTypeEmpty').toggle(!bookingTypes.length);
       }
    }
 
@@ -296,6 +312,7 @@
       $('#stat-total-bookings').text(data.total_bookings);
       $('#stat-total-earnings').text('₹' + Number(data.total_earnings).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
       $('#stat-today-earnings').text('₹' + Number(data.today_earnings).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+      $('#stat-review-earnings').text('₹' + Number(data.review_earnings).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
       $('#stat-pending-payments').text(data.pending_payments);
       $('#stat-online-drivers').text(data.online_drivers);
       $('#live-driver-count').text(data.online_drivers + ' online');
@@ -307,7 +324,8 @@
             data.booking_status.pending,
             data.booking_status.ongoing,
             data.booking_status.completed,
-            data.booking_status.cancelled
+            data.booking_status.cancelled,
+            data.booking_status.disputed
          ];
          statusChart.update();
       }
@@ -320,6 +338,7 @@
          typeChart.data.labels = data.booking_types.map(function(item) { return item.booking_type; });
          typeChart.data.datasets[0].data = data.booking_types.map(function(item) { return parseInt(item.count, 10); });
          typeChart.update();
+         $('#bookingTypeEmpty').toggle(!data.booking_types.length);
       }
    }
 
@@ -330,8 +349,8 @@
          drivers.forEach(function(driver, index) {
             liveDriversTable.row.add([
                index + 1,
-               driver.user_name || '-',
-               driver.phone || '-',
+               $('<i>').text(driver.user_name || '-').html(),
+               $('<i>').text(driver.phone || '-').html(),
                driver.latitude || '-',
                driver.longitude || '-',
                driver.last_location_update || '-',
@@ -343,7 +362,7 @@
    }
 
    function refreshDashboard() {
-      $.getJSON('<?php echo base_url('admin/get_dashboard_data'); ?>', function(data) {
+      $.getJSON('<?php echo base_url('admin/get_dashboard_data'); ?>' + window.location.search, function(data) {
          if (!data || data.error) return;
          updateStats(data);
          updateCharts(data);

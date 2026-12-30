@@ -3,6 +3,7 @@
 class AdminLogin extends CI_Controller{
     public function __construct(){
         parent::__construct();
+        show_404(); // The admin panel has its own login. This old one could reset a password with only an email address.
         $this->load->library('javascript');
         $this->load->library('form_validation');
         $this->load->library('email');

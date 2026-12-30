@@ -8,41 +8,40 @@ class Callmycab extends CI_Controller
 		$this->load->dbforge();
 	 check_installer();
 		$this->load->model('Model_cab');
+		$this->load->helper('customer_account');
+		// A new password ends the older sessions of that customer
+		if ($this->session->userdata('username') && $this->session->userdata('type') !== 'driver' && !customer_session_row()) {
+			$this->session->unset_userdata(array('username' => '', 'name' => '', 'type' => '', 'customer_id' => '', 'customer_key' => ''));
+		}
+		// This cookie is a plain name which anyone can write, so it is no login
+		unset($_COOKIE['username']);
 		 header("Cache-Control: no-cache, no-store, must-revalidate"); // HTTP 1.1.
 			 header("Pragma: no-cache"); // HTTP 1.0.
 			 header("Expires: 0"); // Proxies.
-		
-			 if (isset($_SERVER['HTTP_ORIGIN'])) {
-
-       header("Access-Control-Allow-Origin: {$_SERVER['HTTP_ORIGIN']}");
-
-       header('Access-Control-Allow-Credentials: true');
-
-       header('Access-Control-Max-Age: 86400');    // cache for 1 day
-
-   }
-
-
-    // Access-Control headers are received during OPTIONS requests
-
-    if ($_SERVER['REQUEST_METHOD'] == 'OPTIONS') {
-
-
-        if (isset($_SERVER['HTTP_ACCESS_CONTROL_REQUEST_METHOD']))
-
-            header("Access-Control-Allow-Methods: GET, POST, OPTIONS");        
-
-
-        if (isset($_SERVER['HTTP_ACCESS_CONTROL_REQUEST_HEADERS']))
-
-            header("Access-Control-Allow-Headers: {$_SERVER['HTTP_ACCESS_CONTROL_REQUEST_HEADERS']}");
-
-
-        exit(0);
-
-    }
 	}
  
+	/** These trusted the price, the payment or the account name sent by the browser, or need no visitor at all. */
+	private $closed = array(
+		'book', 'book_hourly', 'book_point', 'airport_book', 'outstation_book', 'edit_booking', 'update_booking', 'cancel',
+		'paypal_select', 'paypal', 'result_paypal', 'addpaypal', 'cancel_paypal', 'success',
+		'update_itemstatus', 'select_driver', 'query', 'first_show',
+		'sign_up', 'otp_verify', 'resend_otp', 'driver', 'save_driver',
+	);
+
+	public function _remap($method, $arguments = array())
+	{
+		if (in_array(strtolower($method), $this->closed, true)) {
+			$signup = in_array(strtolower($method), array('sign_up', 'otp_verify', 'resend_otp', 'driver', 'save_driver'), true);
+			closed_page($signup ? 'Please sign up in the EcoRider app.' : 'Booking and paying on this website is closed. Please use the EcoRider app.');
+		}
+		if (!is_callable(array($this, $method))) {
+			$method = 'show_404';
+			$arguments = array();
+			set_status_header(404);
+		}
+		return call_user_func_array(array($this, $method), $arguments);
+	}
+
 	public function index()
 	{
 		/*echo "<pre>";
@@ -111,18 +110,20 @@ public function about()
 		   // var_dump($myArray);
 		 $type=$this->session->userdata('type');
 		 $username=$this->session->userdata('username');
-	     $result =  $this->Model_cab->changepassword($myArray,$type,$username);
+	     $result =  $this->Model_cab->changepassword($myArray);
 	   
 
          
-		if ($result == 1) {
+		if ($result === 1) {
             echo "Success";
-        } else if ($result == 0) {
+        } else if ($result === 0) {
             echo "failed";
-        } else if ($result == 2) {
+        } else if ($result === 2) {
             echo "cpsw";
-        } else if ($result == 3) {
+        } else if ($result === 3) {
             echo "current";
+        } else {
+            echo $result;
         }exit;
 	 }else{
 		  redirect('/', 'refresh');
@@ -132,59 +133,11 @@ public function about()
     }
     //*******forgot password start
     public function Forget_Password() {
-
-		$request = $_POST;
-
-
-        $result = $this->Model_cab->forgetpassword($request['email']);
-
-        if($result=="EmailSend") {
-            echo "loggedIn";
-		} else if($result=="EmailNotExist") {
-             echo "No";
-        } 
-
-        
-
-
-
-			
-
-		/*$template['page_title'] ="header"; 
-	    $template['page'] ="header";
-
-		//$request = file_get_contents("php://input");
-         $data = $_post;//json_decode($request);
-         print_r($data);
-
-			if (isset($_POST))
-			{
-			
-			
-         $email = $this->input->post('femail');
-var_dump($email);
-exit;
-           $result=$this->login->forgetpassword($email);
-           
-		  
-           if($result=="EmailSend")
-           {
-              echo "loggedIn";
-			   
-           }
-
-           else if($result=="EmailNotExist")
-           {
-               
-			   echo "No";
-           } 
-		}
-		else
-		{
-           $this->load->view('template',$template);
-		}	*/	
+		// Switched off: it replaced the password of any email address without a check.
+		// The form now uses the OTP steps of the API (assets/js/js/mains.js).
+		$this->output->set_status_header(410);
+		echo "This way to reset a password is closed. Please use Forgot Password with an OTP.";
 	}
-
    //  public function forgot_password(){
   	// $email = $_POST['email'];
   	// $status = $this->Model_cab->forgot_password($email);
@@ -376,7 +329,7 @@ echo $res;
 	public function logout()
 	{   
 		delete_cookie('username');
-		$this->session->unset_userdata('username');
+		$this->session->unset_userdata(array('username' => '', 'customer_id' => '', 'customer_key' => ''));
 		$this->session->unset_userdata('name');
 		if($this->session->userdata('type')=='driver'){
 			
@@ -544,7 +497,11 @@ echo $password;
 	}
 		public function call_back_func()
 	{
-		$data=$_POST['callbck'];
+		$data = isset($_POST['callbck']) && is_string($_POST['callbck']) ? preg_replace('/[\s()-]/', '', $_POST['callbck']) : '';
+		 if (!preg_match('/^\+?[0-9]{8,15}$/D', $data)) {
+			 echo 0;
+			 return;
+		 }
 		//print_r($data);exit;
 		//echo $data['value'];exit;
 		$password=$this->Model_cab->call_back_func($data);
@@ -663,12 +620,9 @@ echo "<tr><td>" . $this->pagination->create_links() . "</td></tr>";
 }
 public function reset_email()
 	{
-		$data=$_POST;
-//print_r($data);exit;
-//echo $data['value'];exit;
-$otp=$this->Model_cab->update_reset_pass($data);
-// print_r($res);
-echo $otp;
+		// Switched off, like Forget_Password
+		$this->output->set_status_header(410);
+		echo "This way to reset a password is closed. Please use Forgot Password with an OTP.";
 	}
 		// public function about()
 	//{
@@ -679,8 +633,8 @@ echo $otp;
 	{
 		$data = array();
 		
-		 $data['num']  = $this->db->query("SELECT * FROM  static_pages WHERE page_name='$page'")->num_rows();	
-		$data['new']  = $this->db->query("SELECT * FROM  static_pages WHERE page_name='$page'")->row();	 
+		 $data['num']  = $this->db->query('SELECT * FROM static_pages WHERE page_name = ?', array((string) $page))->num_rows();	
+		$data['new']  = $this->db->query('SELECT * FROM static_pages WHERE page_name = ?', array((string) $page))->row();	 
 		  if($data['num']>0){
 		  $this->load->view('about-us',$data);	
 		  }else{
@@ -882,9 +836,9 @@ public function airport_book(){
 	        public function promo_verify(){
 	        	$data = $_POST;
 	        	//$this->Model_cab->promo_verify($data);
-	        	$code = $data['code'];
+	        	$code = isset($data['code']) && is_string($data['code']) ? $data['code'] : '';
 	        	$date = date('Y-m-d H:i:s');
-	        	$query = $this->db->query("SELECT * FROM promocode WHERE promocode='$code' AND status=1 AND startdate <= '$date' AND enddate >= '$date'");
+	        	$query = $this->db->query('SELECT id FROM promocode WHERE promocode = ? AND status = 1 AND startdate <= ? AND enddate >= ?', array($code, $date, $date));
 
 	        	echo $query->num_rows();
 	        }
@@ -893,7 +847,7 @@ public function airport_book(){
 	        	// print_r($data);
 	        	$res = $this->Model_cab->insert_address($data);
 	        	
-	        	if($res==success)
+	        	if($res=='success')
 			    {
 							
 			        	$result = array('status'  => 'success','message'  => 'Successfully Inserted');
