@@ -37,7 +37,7 @@
                         <div class="card">
                             <div class="card-body">
 								<!-- -->
-<?php $id = $_GET['id4'];
+<?php $id = (int) $_GET['id4'];
 	  $query = $this->db->query("SELECT * FROM  bookingdetails WHERE  id ='$id'");
 	  $row = $query->row('bookingdetails'); ?>
 								<form role="form"  method="post" id="signupForm">

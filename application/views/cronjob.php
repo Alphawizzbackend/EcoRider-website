@@ -6,7 +6,7 @@ $mysql_host = "localhost";
 // MySQL username
 $mysql_username = "techwbzd_soulmat";
 // MySQL password
-$mysql_password = "P7la(H+ie=-h";
+$mysql_password = (string) getenv('ECORIDER_OLD_DB_PASS');
 // Database name
 $mysql_database = "techwbzd_callmycab";
 

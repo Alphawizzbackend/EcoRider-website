@@ -226,9 +226,6 @@
                      $final_earing2+=$total_balance -$total_balance_book;
 
                      
-                     $data_array=array('driver_balance'=>$final_earing);
-                     $this->db->where('id', $row1->driver_id);
-                     $this->db->update('driver_details', $data_array);
                      
                      
                    
@@ -436,9 +433,6 @@
                      $final_earing2+=$total_balance -$total_balance_book;
 
                      
-                     $data_array=array('driver_balance'=>$final_earing);
-                     $this->db->where('id', $row1->driver_id);
-                     $this->db->update('driver_details', $data_array);
                      
                      
                    
@@ -765,9 +759,6 @@
                               
                               $final_earing=$total_balance -$total_balance_book;
                               $final_earing1+=$total_balance -$total_balance_book;
-                              $data_array=array('driver_balance'=>$final_earing);
-                              $this->db->where('id', $row1->driver_id);
-                              $this->db->update('driver_details', $data_array);
                               $total_cash=$data->total_balance-$data2->total_balance+$data2->total_balance;
                               ?>
                               <?php
@@ -840,7 +831,9 @@
                         </tbody>
                      </table>
 
-                     <!-- <input type="submit" name="sumbit" > -->
+                     <!-- Recorded only with this button, never by opening the page -->
+                     <input type="hidden" name="action_token" value="<?= $action_token ?>">
+                     <button type="submit" class="btn btn-primary" onclick="return confirm('Record the weekly payout of all drivers in this list now?')">Record weekly payout</button>
                      
    </form>    
                   </div>
@@ -913,46 +906,3 @@
    </script>
    <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyB1DSf-PRIb0k0bX9CAqDxLc0EHtAUCuPk&callback=myMap"></script>-->
 <?php  include"includes/admin-footer.php";  ?>
-
-
-<?php 
-
-$current_day=date('l');
-
-$day = date('w');
-
-
-$firstday = date('l', strtotime("this week"));
-
-$res = date('l', strtotime("sunday 0 week"));
-$firstday1= $res;
-
-
-if($current_day==$res)
-{
-
-?>
-
-<script>
-   var status = true;
-   window.onload = function(){
-      $.ajax({
-         type: "GET",
-         url: "<?= base_url('admin/check_last_transaction') ?>",
-         dataType: "json",
-         success: function (response) {
-            if(!response.status && status) {
-               document.forms['member_signup'].submit();
-            }
-            status = false;
-         }
-      });
-   }
-
-   $(document).on('submit', 'form[name=member_signup]', function(e) {
-      e.preventDefault()
-   })
-
-</script> 
-
-<?php  } ?>

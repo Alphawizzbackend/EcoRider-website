@@ -6,13 +6,12 @@
 <!-- ============================================================== -->
 <div class="row page-titles">
    <div class="col-md-5 align-self-center">
-      <h3 class="text-themecolor"> Edit Rules & Regulation</h3>
+      <h3 class="text-themecolor">Rules and regulations</h3>
    </div>
    <div class="col-md-7 align-self-center">
       <ol class="breadcrumb">
-         <li class="breadcrumb-item"><a href="<?php echo base_url();?>admin/dashboard">Home</a></li>
-         <li class="breadcrumb-item">Rules & Regulation</li>
-         <li class="breadcrumb-item active">Edit</li>
+         <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+         <li class="breadcrumb-item active">Rules and regulations</li>
       </ol>
    </div>
    <div class="">
@@ -57,7 +56,7 @@
                <form  method="post" action="<?php echo site_url('admin/update_rule');?>">
                   
                   <div class="">
-				  <?php   $id = $_GET['idp'];
+				  <?php   $id = (int) $_GET['idp'];
                            $query = $this->db->query("SELECT * FROM  ruels WHERE  id ='$id'");
                            $row = $query->row('places'); ?>
                      <div class="col-md-12">

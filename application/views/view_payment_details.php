@@ -257,10 +257,10 @@
 
 
     $('#num1').keyup(function(){
-        var amo= "<?php echo $_GET['amount']?>";
-        if ($(this).val() > <?php echo $_GET['amount']?>){
+        var amo= "<?php echo (float) $_GET['amount']?>";
+        if ($(this).val() > <?php echo (float) $_GET['amount']?>){
             alert("No numbers above "+amo);
-            $(this).val('<?php echo $_GET['amount']?>');
+            $(this).val('<?php echo (float) $_GET['amount']?>');
         }
     });
 </script>

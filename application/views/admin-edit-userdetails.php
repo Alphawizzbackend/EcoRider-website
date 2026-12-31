@@ -33,12 +33,12 @@
 	<!-- ============================================================== -->
 	<div class="row page-titles">
 		<div class="col-md-5 align-self-center">
-			<h3 class="text-themecolor">Edit User Details</h3>
+			<h3 class="text-themecolor">Edit customer</h3>
 		</div>
 		<div class="col-md-7 align-self-center">
 			<ol class="breadcrumb">
-				<li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-				<li class="breadcrumb-item">UM</li>
+				<li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+				<li class="breadcrumb-item"><a href="<?= base_url() ?>admin/userlist">Customers</a></li>
 				<li class="breadcrumb-item active">Edit</li>
 			</ol>
 		</div>
@@ -72,7 +72,7 @@
 					<div class="card-body">
 						<!-- -->
 						<?php
-						$id = $_GET['id2'];
+						$id = (int) $_GET['id2'];
 
 						$query = $this->db->query("SELECT * FROM  userdetails WHERE  id ='$id'");
 						$row = $query->row('userdetails');
@@ -88,8 +88,8 @@
 									<div class="form-group">
 										<label for="exampleInputEmail1">Full Name <span style="color: red;">*</span></label>
 
-										<input id="id" name="id" class="form-control" type="hidden" value="<?php echo $row->id; ?>">
-										<input id="signup-username" name="username" value="<?php echo $row->username; ?>" class="form-control regcom sample" data-parsley-pattern="^[a-zA-Z]+$" data-parsley-minlength="6" data-parsley-maxlength="15" required="" placeholder="Username">
+										<input id="id" name="id" class="form-control" type="hidden" value="<?php echo Admin_list::e($row->id); ?>">
+										<input id="signup-username" name="username" value="<?php echo Admin_list::e($row->username); ?>" class="form-control regcom sample" data-parsley-pattern="^[a-zA-Z]+$" data-parsley-minlength="6" data-parsley-maxlength="15" required="" placeholder="Username">
 									</div>
 								</div>
 
@@ -98,7 +98,7 @@
 									<div class="form-group">
 										<label>Date of Birth</label>
 										<div class="input-group">
-											<input type="date" class="form-control " placeholder="mm/dd/yyyy" name="dob" id="optionD" value="<?php echo $row->dob; ?>">
+											<input type="date" class="form-control " placeholder="mm/dd/yyyy" name="dob" id="optionD" value="<?php echo Admin_list::e($row->dob); ?>">
 											<div class="input-group-append">
 												<!-- <span class="input-group-text"><i class="icon-calender"></i></span> -->
 											</div>
@@ -109,7 +109,7 @@
 								<div class="col-md-6">
 									<div class="form-group">
 										<label for="exampleInputEmail1">Email ID</label>
-										<input type="email" name="email" value="<?php echo $row->email; ?>" class="form-control regcom " id="signup-email" placeholder="Email" >
+										<input type="email" name="email" value="<?php echo Admin_list::e($row->email); ?>" class="form-control regcom " id="signup-email" placeholder="Email" >
 									</div>
 								</div>								
 								
@@ -146,7 +146,7 @@
 											<div class="input-group-append">
 												<span class="input-group-text"><i class="icon-phone"></i></span>
 											</div>
-											<input type="number" value="<?php echo $row->mobile; ?>" min="0" maxlength="10" minlength="10" class="form-control " placeholder="Mobile" name="mobile" id="signup-mobile" required="" oninput="this.value = this.value.replace(/[^0-9.]/g, ''); this.value = this.value.replace(/(\..*)\./g, '$1');" onKeyDown="if(this.value.length==10 && event.keyCode!=8) return false;">
+											<input type="number" value="<?php echo Admin_list::e($row->mobile); ?>" min="0" maxlength="10" minlength="10" class="form-control " placeholder="Mobile" name="mobile" id="signup-mobile" required="" oninput="this.value = this.value.replace(/[^0-9.]/g, ''); this.value = this.value.replace(/(\..*)\./g, '$1');" onKeyDown="if(this.value.length==10 && event.keyCode!=8) return false;">
 										</div>
 										<label id="signup-mobile-error" class="error" for="signup-mobile"></label>
 									</div>
@@ -161,7 +161,7 @@
 											<option value="">Select City</option>
 											<?php if (isset($cities) && !empty($cities)): ?>
 												<?php foreach ($cities as $city): ?>
-													<option value="<?php echo $city['id']; ?>" 
+													<option value="<?php echo Admin_list::e($city['id']); ?>" 
 														<?php if(isset($row->city_id) && $row->city_id == $city['id']) echo 'selected'; ?>>
 														<?php echo htmlspecialchars($city['name']); ?>
 													</option>
@@ -179,7 +179,7 @@
 									<div class="form-group">
 										<label>Aadhar Number</label>
 										<div class="input-group">
-											<input type="text" class="form-control " placeholder="license_number" name="license_number" value="<?php echo $row->license_number; ?>">
+											<input type="text" class="form-control " placeholder="license_number" name="license_number" value="<?php echo Admin_list::e($row->license_number); ?>">
 											<div class="input-group-append">
 
 											</div>
@@ -207,7 +207,7 @@
 										<input type="file" class="form-control" name="user_image">
 										<?php if (!empty($row->user_image)) { ?>
 											<div class="pancard_img mt-2">
-												<img data-enlargable src="<?php echo base_url(); ?>upload/customer_profiles/<?php echo $row->user_image; ?>" width="100px" height="100px">
+												<img data-enlargable src="<?php echo base_url(); ?>upload/customer_profiles/<?php echo Admin_list::e($row->user_image); ?>" width="100px" height="100px">
 											</div>
 										<?php } ?>
 									</div>
@@ -219,7 +219,7 @@
 										<input type="file" class="form-control" name="license_front_image">
 										<?php if (!empty($row->license_front_image)) { ?>
 											<div class="pancard_img mt-2">
-												<img data-enlargable src="<?php echo base_url(); ?>upload/customer_profiles/<?php echo $row->license_front_image; ?>" width="100px" height="100px">
+												<img data-enlargable src="<?php echo base_url(); ?>upload/customer_profiles/<?php echo Admin_list::e($row->license_front_image); ?>" width="100px" height="100px">
 											</div>
 										<?php } ?>
 									</div>
@@ -231,7 +231,7 @@
 										<input type="file" class="form-control" name="license_back_image">
 										<?php if (!empty($row->license_back_image)) { ?>
 											<div class="pancard_img mt-2">
-												<img data-enlargable src="<?php echo base_url(); ?>upload/customer_profiles/<?php echo $row->license_back_image; ?>" width="100px" height="100px">
+												<img data-enlargable src="<?php echo base_url(); ?>upload/customer_profiles/<?php echo Admin_list::e($row->license_back_image); ?>" width="100px" height="100px">
 											</div>
 										<?php } ?>
 									</div>

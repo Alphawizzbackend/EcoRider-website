@@ -2,7 +2,12 @@
 </div>
 </div>
 
+<?php if (!empty($admin_ui_screen)) { ?>
+<script src="<?php echo base_url(); ?>assets/js/admin-ui.js?v=<?php echo $admin_ui_version; ?>"></script>
+<?php } ?>
 <script src="<?php echo base_url(); ?>assets/plugins/jquery/jquery.min.js"></script>
+<!-- again after jQuery: the pages call .validate() in document.ready -->
+<script src="<?php echo base_url(); ?>assets/jquery.validate.min.js"></script>
 <!-- Bootstrap tether Core JavaScript -->
 <script src="<?php echo base_url(); ?>assets/plugins/bootstrap/js/popper.min.js"></script>
 <script src="<?php echo base_url(); ?>assets/plugins/bootstrap/js/bootstrap.min.js"></script>
@@ -56,6 +61,13 @@
         $('body').removeClass("mini-sidebar");
     });
 
+    // "No data" rows use colspan, which DataTables cannot read: let it show its own empty message
+    $('[id^=example], #point_booking, #notificationsTable, #driverWalletTable').children('tbody').each(function() {
+        var cells = $(this).children('tr').children('td');
+        if (cells.length === 1 && cells.attr('colspan')) {
+            cells.parent().remove();
+        }
+    });
 
     $('#example23').DataTable({
         scrollX: true,
@@ -75,13 +87,15 @@
             // 'copy', 
             'csv',
             'excel', // Export as Excel
+            <?php if ($this->router->fetch_method() == 'user_transaction_history') { ?>
             {
-                text: 'PDF',
+                text: 'Report (HTML)',
                 className: 'buttons-pdf buttons-html5',
                 action: function(e, dt, node, config) {
                     window.location.href = '<?php echo base_url(); ?>admin/export_user_transaction_history_pdf';
                 }
             },
+            <?php } ?>
             // 'print' // Print view
         ],
         responsive: true,
@@ -159,13 +173,16 @@
         //     'csv',
         //     'excel'
         // ],
-        buttons: [{
-                text: 'PDF',
+        buttons: [
+            <?php if ($this->router->fetch_method() == 'admin_commission') { ?>
+            {
+                text: 'Report (HTML)',
                 className: 'buttons-pdf buttons-html5',
                 action: function(e, dt, node, config) {
                     window.location.href = '<?php echo base_url(); ?>admin/export_admin_commission_pdf';
                 }
             },
+            <?php } ?>
             'csv',
             'excel'
         ],
@@ -181,7 +198,8 @@
 
 
     $('#example231').DataTable({
-
+        scrollX: true,
+        scrollCollapse: true,
         dom: 'Bfrtip',
         "order": [
             [0, 'asc']
@@ -303,7 +321,7 @@
                 if (data > 0) {
 
 
-                    const audio = new Audio('https://alphawizztest.tk/TAXI_APP/WhatsApp%20Audio%202022-03-31%20at%204.42.21%20PM%20(1).mpeg');
+                    const audio = new Audio('<?php echo base_url(); ?>assets/Notification/order-notification.mp3');
 
                     //  audio.muted = true; // without this line it's not working although I have "muted" in HTML
 
@@ -314,6 +332,21 @@
         });
     }, 15000);
 </script>
+<script>
+    // Links and requests that delete, approve or pay are sent as POST; the server refuses them otherwise (config/admin_post_actions.php)
+    (function() {
+        <?php $this->config->load('admin_post_actions'); ?>
+        var pattern = new RegExp('/admin/(<?= implode('|', $this->config->item('admin_post_actions')) ?>)(/|\\?|$)', 'i');
+        $(document).on('click', 'a[href]', function(e) {
+            if (e.isDefaultPrevented() || !pattern.test(this.href)) return;
+            e.preventDefault();
+            $('<form method="post">').attr('action', this.href).appendTo('body').submit();
+        });
+        $.ajaxPrefilter(function(options) {
+            if (pattern.test(options.url)) options.type = 'POST';
+        });
+    })();
+</script>
 <script src="<?php echo base_url(); ?>assets/plugins/styleswitcher/jQuery.style.switcher.js"></script>
 <script>
     var uri = window.location.toString();
@@ -323,6 +356,11 @@
     }
 
     $('#selector').delay(5000).fadeOut('slow');
+
+    // the web font arrives after the tables were measured: align headers and columns again
+    $(window).on('load', function() {
+        if ($.fn.dataTable) $.fn.dataTable.tables({ visible: true, api: true }).columns.adjust();
+    });
 </script>
 <script>
     $('img[data-enlargable]').addClass('img-enlargable').click(function() {

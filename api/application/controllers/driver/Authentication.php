@@ -7,9 +7,12 @@ if (!defined("BASEPATH")) {
 // Load the Rest Controller library
 
 require APPPATH . "/libraries/REST_Controller.php";
+require_once APPPATH . "libraries/Password_recovery.php";
 
 class Authentication extends REST_Controller
 {
+    use Password_recovery;
+
     public function __construct()
     {
         parent::__construct();
@@ -104,7 +107,7 @@ class Authentication extends REST_Controller
     public function home_address_post()
     {
         $home_address = $this->post("home_address");
-        $user_id = $this->post("user_id");
+        $user_id = (int) $this->post("user_id");
         $longitude = $this->post("longitude");
         $latitude = $this->post("latitude");
         $data = [
@@ -190,8 +193,7 @@ class Authentication extends REST_Controller
                     "friends_code" => $friends_code,
 
                     "gender" => $gender,
-                    "password" => md5($password),
-                    "new_password" => $password,
+                    "password" => password_hash($password, PASSWORD_DEFAULT),
                     "dob" => $dob,
                     "first_order" => 0,
                     "wallet_amount" => 0,
@@ -282,123 +284,86 @@ class Authentication extends REST_Controller
         }
     }
 
+    /** The same answer for both login methods: the driver's own data and a token for the next requests. */
+    private function logged_in($driver, $method, $message)
+    {
+        $refusal = $this->Driver_auth_model->login_refusal($driver);
+        if ($refusal) {
+            $this->fail($refusal, ["account_state" => $this->Driver_auth_model->state($driver)]);
+            return;
+        }
+        $session = $this->Driver_auth_model->start_session($driver, $method, $this->post("device_id"), $this->post("fcm_id"));
+        if (!$session) {
+            $this->fail(Driver_auth_model::UNAVAILABLE);
+            return;
+        }
+        unset($driver->rejected, $driver->password);
+        $driver->password = "";
+        $driver->otp = "";
+        $this->response(["status" => true, "message" => $message, "data" => $driver] + $session, REST_Controller::HTTP_OK);
+    }
+
+    // Login with mobile number and OTP, step 2
     public function verify_otp_driver_post()
     {
-        $user_phone = strip_tags($this->post("user_phone"));
-        $otp1 = strip_tags($this->post("otp"));
-        $device_id = $this->post("device_id");
-        if (empty($user_phone)) {
-            $this->response(
-                [
-                    "status" => false,
-                    "message" => "Mobile No. Required",
-                ],
-                REST_Controller::HTTP_OK
-            );
-        } elseif (empty($otp1)) {
-            $this->response(
-                [
-                    "status" => false,
+        $this->load->model("Driver_auth_model");
+        $phone = $this->Driver_auth_model->normalize_phone($this->post("user_phone", FALSE));
+        $otp = trim((string) $this->post("otp", FALSE));
 
-                    "message" => "Otp Required",
-                ],
-                REST_Controller::HTTP_OK
-            );
+        if ($phone === "") {
+            $this->fail("Mobile No. Required");
+        } elseif ($otp === "") {
+            $this->fail("Otp Required");
+        } elseif (!$this->Driver_auth_model->ready()) {
+            $this->fail(Driver_auth_model::UNAVAILABLE);
         } else {
-            $sql = "Select * from driver_details where phone=$user_phone";
-            $query = $this->db->query($sql);
-            $data = $query->row();
-
-            //print_r($data);die;
-            if (!empty($data)) {
-                $otp = $data->otp;
-
-                if ($otp == $otp1) {
-                    // if ($data->joining_inc_bounus == 0) {
-                    //     $car_type = $data->car_type;
-
-                    //     $sql_user = "Select * from joining_bonus where is_active=1 and vehicle_type='$car_type' ";
-                    //     $query_user = $this->db->query($sql_user);
-                    //     $setting_data = $query_user->row();
-
-                    //     if (!empty($setting_data)) {
-                    //         $days = $setting_data->start_date;
-                    //         $driver_date = date("Y-m-d");
-                    //         $date_cur_plus = date(
-                    //             "Y-m-d",
-                    //             strtotime($driver_date . " + $days days")
-                    //         );
-
-                    //         $amount = $setting_data->amount;
-                    //         $trips = $setting_data->trips;
-
-                    //         $inc_add = [
-                    //             "start_date" => $driver_date,
-                    //             "end_date" => $date_cur_plus,
-                    //             "amount" => $amount,
-                    //             "trips" => $trips,
-                    //             "driver_id" => $data->id,
-                    //             "type" => 1,
-                    //             "vehicle_type" => "$car_type",
-                    //             "is_active" => "1",
-                    //         ];
-
-                    //         $this->db->insert("incentive_add", $inc_add);
-
-                    //         $driver_date = date("Y-m-d");
-
-                    //         $driver_data = [
-                    //             "online_ofline" => "1",
-                    //             "bounus_end_date" => $date_cur_plus,
-                    //             "bounus_amount" => $amount,
-                    //             "joining_inc_bounus" => "1",
-                    //             "incentive_date" => $driver_date,
-                    //         ];
-                    //         $this->db->where("phone", $user_phone);
-                    //         $this->db->update("driver_details", $driver_data);
-                    //     }
-                    // } else {
-                    //     $this->db->query(
-                    //         "UPDATE driver_details SET online_ofline='1' WHERE phone = " .
-                    //             $user_phone
-                    //     );
-                    // }
-
-
-                    $this->db->insert('user_sessions', array('device_info' => $device_id, 'user_email' => $user_phone, 'sessionToken' => bin2hex(random_bytes(16))));
-
-                    $this->response(
-                        [
-                            "status" => true,
-
-                            "message" => "Otp Verify Succesfully",
-
-                            "data" => $data,
-                        ],
-                        REST_Controller::HTTP_OK
-                    );
-                } else {
-                    $this->response(
-                        [
-                            "status" => false,
-
-                            "message" => "Wrong Otp Enter",
-                        ],
-                        REST_Controller::HTTP_OK
-                    );
-                }
-            } else {
-                $this->response(
-                    [
-                        "status" => false,
-
-                        "message" => "Not Register Mobile No",
-                    ],
-                    REST_Controller::HTTP_OK
-                );
+            $result = $this->Driver_auth_model->use_code("login", $phone, $otp);
+            $driver = isset($result["row"]) ? $this->Driver_auth_model->find($result["row"]->driver_id) : null;
+            if (!$driver) {
+                $this->fail(isset($result["error"]) ? $result["error"] : "Not Register Mobile No");
+                return;
             }
+            $this->logged_in($driver, "otp", "Otp Verify Succesfully");
         }
     }
+
+    // Login with email and password
+    public function login_driver_post()
+    {
+        $this->load->model("Driver_auth_model");
+        $email = $this->post("user_email", FALSE);
+        $password = $this->post("password", FALSE);
+
+        if (!is_string($email) || trim($email) === "" || !is_string($password) || $password === "") {
+            $this->fail("Please enter your email and password.");
+        } elseif (!$this->Driver_auth_model->ready()) {
+            $this->fail(Driver_auth_model::UNAVAILABLE);
+        } else {
+            $result = $this->Driver_auth_model->check_password($email, $password);
+            if (isset($result["error"])) {
+                $this->fail($result["error"]);
+                return;
+            }
+            $this->logged_in($result["driver"], "password", "Login Successfully");
+        }
+    }
+
+    // Forgot password in three steps, see libraries/Password_recovery.php
+    public function forgot_password_driver_post()
+    {
+        $this->recovery_send("Driver_auth_model");
+    }
+
+    public function forgot_password_verify_driver_post()
+    {
+        $this->recovery_verify("Driver_auth_model");
+    }
+
+    public function reset_password_driver_post()
+    {
+        $this->recovery_reset("Driver_auth_model");
+    }
+
     public function delete_user_post()
     {
         $user_id = strip_tags($this->post("user_id"));
@@ -448,99 +413,64 @@ class Authentication extends REST_Controller
                 REST_Controller::HTTP_OK
             );
         } else {
-            $data = $this->db->where('id', $user_id)->delete('driver_details');
-            if (!empty($data)) {
-
-                $this->response(
-                    [
-                        "status" => true,
-
-                        "message" => "Driver Delete Succesfully",
-
-                        "data" => $data,
-                    ],
-                    REST_Controller::HTTP_OK
-                );
-            } else {
-                $this->response(
-                    [
-                        "status" => false,
-
-                        "message" => "Something went Wrong",
-                    ],
-                    REST_Controller::HTTP_OK
-                );
+            $this->load->model("Driver_auth_model");
+            $problem = $this->Driver_auth_model->close_driver_account($user_id);
+            if ($problem !== '') {
+                return $this->response(["status" => false, "message" => $problem], REST_Controller::HTTP_OK);
             }
-        }
-    }
-
-    public function send_otp_driver_post()
-    {
-        $user_phone = strip_tags($this->post("user_phone"));
-
-        if (empty($user_phone)) {
             $this->response(
                 [
-                    "status" => false,
-                    "message" => "Mobile No. Required",
+                    "status" => true,
+
+                    "message" => "Driver Delete Succesfully",
+
+                    "data" => true,
                 ],
                 REST_Controller::HTTP_OK
             );
+        }
+    }
+
+    // Login with mobile number and OTP, step 1. The OTP is only sent by SMS, never in the answer.
+    public function send_otp_driver_post()
+    {
+        $this->load->model("Driver_auth_model");
+        $phone = $this->Driver_auth_model->normalize_phone($this->post("user_phone", FALSE));
+
+        if ($phone === "") {
+            $this->fail("Mobile No. Required");
+            return;
+        }
+        $channel = $this->Driver_auth_model->channel();
+        if (!$channel || !$this->Driver_auth_model->ready()) {
+            $this->fail("OTP login is not available right now. Please log in with your email and password.");
+            return;
+        }
+        $driver = $this->Driver_auth_model->find_by_phone($phone);
+        if (!$driver) {
+            $this->fail("Not Register Mobile No");
+            return;
+        }
+        $refusal = $this->Driver_auth_model->login_refusal($driver);
+        if ($refusal) {
+            $this->fail($refusal, ["account_state" => $this->Driver_auth_model->state($driver)]);
+            return;
+        }
+        $code = $this->Driver_auth_model->new_code("login", $phone, $driver->id);
+        if (isset($code["error"])) {
+            $this->fail($code["error"], isset($code["wait"]) ? ["wait" => $code["wait"]] : []);
+        } elseif (!$this->Driver_auth_model->deliver($channel, $phone, $code["code"])) {
+            $this->fail("The OTP could not be sent. Please try again after a minute, or log in with your email and password.");
         } else {
-            $sql = "Select * from driver_details where phone=$user_phone";
-            $query = $this->db->query($sql);
-            $data = $query->row();
-
-            if (!empty($data)) {
-                $is_active = $data->is_active;
-
-                if ($is_active == 1) {
-                    $otp = mt_rand(1000, 9999);
-
-                    if ($user_phone == '8954066033') {
-                        $otp = '2507';
-                    }
-
-                    $fcm_id = $this->input->post('fcm_id');
-                    $data_otp = [
-                        "otp" => $otp,
-                        "device_id" => $fcm_id,
-                        "user_gcm_code" => $fcm_id,
-                    ];
-
-                    $this->db->where("phone", $user_phone);
-                    $this->db->update("driver_details", $data_otp);
-
-                    $this->response(
-                        [
-                            "status" => true,
-
-                            "message" => "Otp Sent Succesfully",
-
-                            "otp" => $otp,
-                            "user_phone" => $user_phone,
-                        ],
-                        REST_Controller::HTTP_OK
-                    );
-                } else {
-                    $this->response(
-                        [
-                            "status" => false,
-
-                            "message" => "User Not Approve ! Contact For Admin",
-                        ],
-                        REST_Controller::HTTP_OK
-                    );
-                }
-            } else {
-                $this->response(
-                    [
-                        "status" => false,
-                        "message" => "Not Register Mobile No",
-                    ],
-                    REST_Controller::HTTP_OK
-                );
-            }
+            $this->response(
+                [
+                    "status" => true,
+                    "message" => "Otp Sent Succesfully",
+                    "user_phone" => $phone,
+                    "resend_after" => (int) $this->config->item("driver_otp_cooldown"),
+                ] + $this->Driver_auth_model->test_otp($code["code"]),
+                REST_Controller::HTTP_OK
+            );
         }
     }
 
@@ -680,7 +610,7 @@ class Authentication extends REST_Controller
                 }
 
                 if (!empty($_FILES["driving_licence_photo"]["name"])) {
-                    $config["upload_path"] = "upload/customer_profiles/";
+                    $config["upload_path"] = "./../upload/customer_profiles/";
                     $config["allowed_types"] = "gif|jpg|png|jpeg";
                     $config["max_size"] = 6000000;
                     $config["max_width"] = 45000;
@@ -697,7 +627,7 @@ class Authentication extends REST_Controller
                 }
 
                 if (!empty($_FILES["pan_card"]["name"])) {
-                    $config["upload_path"] = "uploads/customer_profiles/";
+                    $config["upload_path"] = "./../upload/customer_profiles/";
                     $config["allowed_types"] = "gif|jpg|png|jpeg";
                     $config["max_size"] = 6000000;
                     $config["max_width"] = 45000;
@@ -713,7 +643,7 @@ class Authentication extends REST_Controller
                     }
                 }
                 if (!empty($_FILES["aadhar_card"]["name"])) {
-                    $config["upload_path"] = "uploads/customer_profiles/";
+                    $config["upload_path"] = "./../upload/customer_profiles/";
                     $config["allowed_types"] = "gif|jpg|png|jpeg";
                     $config["max_size"] = 6000000;
                     $config["max_width"] = 45000;
@@ -729,7 +659,7 @@ class Authentication extends REST_Controller
                     }
                 }
                 if (!empty($_FILES["vehical_imege"]["name"])) {
-                    $config["upload_path"] = "uploads/customer_profiles/";
+                    $config["upload_path"] = "./../upload/customer_profiles/";
                     $config["allowed_types"] = "gif|jpg|png|jpeg";
                     $config["max_size"] = 6000000;
                     $config["max_width"] = 45000;
@@ -744,6 +674,9 @@ class Authentication extends REST_Controller
                         $userData["vehical_imege"] = $driving_licence_photo;
                     }
                 }
+
+                // Plan/vendor columns are not present in every database
+                $userData = array_intersect_key($userData, array_flip($this->db->list_fields('driver_details')));
 
                 $insert = $this->db->insert("driver_details", $userData);
 
@@ -875,11 +808,16 @@ class Authentication extends REST_Controller
 
     public function get_profile_driver_post()
     {
-        $user_id = $this->post("user_id");
+        $user_id = (int) $this->post("user_id");
         $device_id = $this->post("device_id");
 
 
         $user_Data = $this->user->get_profile_driver($user_id);
+        if ($user_Data) {
+            // Names used by the profile form of the driver app
+            $user_Data->emergency_mobile = $user_Data->emergency_contact1 ?? "";
+            $user_Data->emergency_gmail = $user_Data->emergency_contact1_email ?? "";
+        }
 
 
         if (empty($device_id)) {
@@ -1313,7 +1251,7 @@ class Authentication extends REST_Controller
             if (mail($to, $subject, $txt, $headers)) {
                 $upWhere = ["email" => $email];
 
-                $updateData = ["password" => md5($password)];
+                $updateData = ["password" => password_hash($password, PASSWORD_DEFAULT)];
 
                 $this->dynamic_model->updateRowWhere(
                     "userdetails",
@@ -1373,11 +1311,11 @@ class Authentication extends REST_Controller
 
             // curl_close($ch);
 
-            // $id = "AC84ec6adc6d31140eedeaa05156590ae7";
+            // $id = "YOUR_TWILIO_ACCOUNT_SID";
 
             // $token = "816246d89725a9d89fe40c71aede2337";
 
-            $id = "AC6a07e753b4b47b73b97772c63542a2bf";
+            $id = "YOUR_TWILIO_ACCOUNT_SID";
 
             $token = "213499a8a22c87d6eb43fd132778cde9";
 
@@ -2291,10 +2229,11 @@ class Authentication extends REST_Controller
 
   public function needhelpdriver_get()
 {
-    $need_help = $this->dynamic_model->get_all_where(
-        "need_help",
-        ["audience" => "driver"]
-    );
+    $where = ["audience" => "driver"];
+    if ($this->db->field_exists("is_active", "need_help")) {
+        $where["is_active"] = 1;
+    }
+    $need_help = $this->dynamic_model->get_all_where("need_help", $where);
 
     if (!empty($need_help)) {
         $this->response(
@@ -3915,7 +3854,7 @@ class Authentication extends REST_Controller
         $url = "https://fcm.googleapis.com/fcm/send";
 
         $api_key =
-            "AAAAzbxLIvM:APA91bGT4ZQ4Ao-I071GmkQZcWiyQNCCtv3gMFhj37TJzVORrCJFgGvekJKHHE6Br090U_qIV5EfCfUsrp0oJnPrH0wxMOVKk_7OadUYsBcT5INJtpm5Yn7H3ggmjh1cXbQzhbEYXpc5";
+            "YOUR_FCM_SERVER_KEY";
 
         $fields = [
             "registration_ids" => [$device_id],
@@ -4837,8 +4776,13 @@ class Authentication extends REST_Controller
 
         $where = ["id" => $user_id];
 
+        // The bank code is stored in the ifsc_code column
+        $updateData = $editProfile;
+        unset($updateData["bank_code"]);
+        $updateData["ifsc_code"] = $bank_code;
+
         if (
-            $this->user->updateProfile("driver_details", $editProfile, $where)
+            $this->user->updateProfile("driver_details", $updateData, $where)
         ) {
             $this->response(
                 [
@@ -4869,6 +4813,14 @@ class Authentication extends REST_Controller
         $car_type = $this->post("car_type");
         $car_model = strip_tags($this->post("car_model"));
         $car_no = strip_tags($this->post("car_no"));
+
+        // Both are used to log in, so they must stay valid and belong to one driver
+        $this->load->model("Driver_auth_model");
+        $contact_error = $this->Driver_auth_model->profile_contact_error($user_id, $user_email, $user_phone);
+        if ($contact_error) {
+            $this->fail($contact_error);
+            return;
+        }
 
         if (!empty($_FILES["driving_licence_photo"]["name"])) {
             $config["upload_path"] = "./../upload/customer_profiles/";
@@ -4944,8 +4896,7 @@ class Authentication extends REST_Controller
             "mobile" => $user_phone,
             "gender" => $gender,
             "dob" => $dob,
-            "password" => md5($password),
-            "new_password" => $password,
+            "password" => password_hash($password, PASSWORD_DEFAULT),
             'emergency_name' => $emergency_name,
             'emergency_mobile' => $emergency_mobile,
             'emergency_gmail' => $emergency_gmail
@@ -5320,35 +5271,20 @@ class Authentication extends REST_Controller
     }
     public function logout_POST()
     {
-        $user_id = $this->post("driver_id");
-        $device_id = $this->post("device_id");
-        if (!empty($user_id)) {
-            $user_data = ["device_id" => ""];
-            $update_id = $this->dynamic_model->updateRowWhere(
-                "driver_details",
-                ["id" => $user_id],
-                $user_data
-            );
-
-            $user = $this->dynamic_model->getdatafromtable("driver_details", array('id' => $user_id));
-            $mobile = $user[0]['phone'];
-
-            $this->db->where('device_info', $device_id);
-            $this->db->where('user_email', $mobile);
+        $this->load->model("Driver_auth_model");
+        $driver_id = $this->Driver_auth_model->logout();
+        if ($driver_id) {
+            $driver = $this->Driver_auth_model->find($driver_id);
+            $this->db->where('device_info', (string) $this->post("device_id"));
+            $this->db->where('user_email', $driver ? $driver->phone : '');
             $this->db->delete('user_sessions');
-            $arg["status"] = true;
-            $arg["error_code"] = REST_Controller::HTTP_OK;
-            $arg["error_line"] = __LINE__;
-            $arg["message"] = "Logout successfully";
-            $arg["data"] = [];
-            $this->response($arg, REST_Controller::HTTP_OK);
-        } else {
-            $arg["status"] = false;
-            $arg["error_code"] = REST_Controller::HTTP_OK;
-            $arg["error_line"] = __LINE__;
-            $arg["message"] = "PLease send User Id";
-            $arg["data"] = [];
         }
+        $arg["status"] = true;
+        $arg["error_code"] = REST_Controller::HTTP_OK;
+        $arg["error_line"] = __LINE__;
+        $arg["message"] = "Logout successfully";
+        $arg["data"] = [];
+        $this->response($arg, REST_Controller::HTTP_OK);
     }
 
     //App Review
@@ -7074,8 +7010,8 @@ class Authentication extends REST_Controller
                 REST_Controller::HTTP_OK
             );
         } else {
-            $sql = "UPDATE driver_details SET latitude='$lat' , longitude='$lang'  WHERE id='$user_id'";
-            $query = $this->db->query($sql);
+            $sql = "UPDATE driver_details SET latitude=? , longitude=?  WHERE id=?";
+            $query = $this->db->query($sql, [$lat, $lang, (int) $user_id]);
 
             if ($query) {
                 $this->response(
@@ -7119,8 +7055,8 @@ class Authentication extends REST_Controller
                 REST_Controller::HTTP_OK
             );
         } else {
-            $sql = "UPDATE driver_details SET device_id='$device_id' WHERE id='$user_id'";
-            $query = $this->db->query($sql);
+            $sql = "UPDATE driver_details SET device_id=? WHERE id=?";
+            $query = $this->db->query($sql, [$device_id, (int) $user_id]);
 
             if ($query) {
                 $this->response(
@@ -7209,8 +7145,8 @@ class Authentication extends REST_Controller
                 REST_Controller::HTTP_OK
             );
         } else {
-            $sql = "UPDATE driver_details SET online_ofline='$online_ofline'   WHERE id='$user_id'";
-            $query = $this->db->query($sql);
+            $sql = "UPDATE driver_details SET online_ofline=?   WHERE id=?";
+            $query = $this->db->query($sql, [(int) $online_ofline, (int) $user_id]);
             if ($query) {
                 if ($online_ofline == 1) {
                     $msg = "Online";
@@ -7238,7 +7174,7 @@ class Authentication extends REST_Controller
 
     public function get_online_offline_post()
     {
-        $user_id = strip_tags($this->post("user_id"));
+        $user_id = (int) $this->post("user_id");
 
         if (empty($user_id)) {
             $this->response(
@@ -7585,6 +7521,7 @@ ORDER BY `u`.`id` DESC";
     public function get_setting_get()
     {
         $user_Data = $this->user->get_setting();
+        $user_Data = $this->hide_secret_settings($user_Data);
         //print_r($this->db->last_query());die;
         if ($user_Data) {
             $this->response(
@@ -7628,6 +7565,14 @@ ORDER BY `u`.`id` DESC";
         $emergency_mobile = strip_tags($this->post("emergency_mobile"));
         $emergency_gmail = strip_tags($this->post("emergency_gmail"));
 
+        // Both are used to log in, so they must stay valid and belong to one driver
+        $this->load->model("Driver_auth_model");
+        $contact_error = $this->Driver_auth_model->profile_contact_error($user_id, $user_email, $user_phone);
+        if ($contact_error) {
+            $this->fail($contact_error);
+            return;
+        }
+
         $userData = [
             "user_name" => $user_fullname,
             "email" => $user_email,
@@ -7644,9 +7589,8 @@ ORDER BY `u`.`id` DESC";
             "is_active" => "0",
             "profile_read_status" => "0",
             "reject" => "0",
-            'emergency_name' => $emergency_name,
-            'emergency_mobile' => $emergency_mobile,
-            'emergency_gmail' => $emergency_gmail
+            'emergency_contact1' => $emergency_mobile,
+            'emergency_contact1_email' => $emergency_gmail
         ];
 
         if (!empty($_FILES["user_image"]["size"]) > 0) {
@@ -7713,7 +7657,7 @@ ORDER BY `u`.`id` DESC";
 
             if (!$this->upload->do_upload("driving_licence_photo")) {
                 //$error = array('error' => $this->upload->display_errors());
-                $userData["driving_licence_photo"] = "";
+                // Upload failed: keep the document that is already stored
             } else {
                 $driving_licence_photo = $this->upload->data()["file_name"];
                 $userData["driving_licence_photo"] = $driving_licence_photo;
@@ -7730,7 +7674,7 @@ ORDER BY `u`.`id` DESC";
 
             if (!$this->upload->do_upload("pan_card")) {
                 //$error = array('error' => $this->upload->display_errors());
-                $userData["pan_card"] = "";
+                // Upload failed: keep the document that is already stored
             } else {
                 $driving_licence_photo = $this->upload->data()["file_name"];
                 $userData["pan_card"] = $driving_licence_photo;
@@ -7746,7 +7690,7 @@ ORDER BY `u`.`id` DESC";
 
             if (!$this->upload->do_upload("aadhar_card")) {
                 //$error = array('error' => $this->upload->display_errors());
-                $userData["aadhar_card"] = "";
+                // Upload failed: keep the document that is already stored
             } else {
                 $driving_licence_photo = $this->upload->data()["file_name"];
                 $userData["aadhar_card"] = $driving_licence_photo;
@@ -7762,7 +7706,7 @@ ORDER BY `u`.`id` DESC";
 
             if (!$this->upload->do_upload("vehical_imege")) {
                 //$error = array('error' => $this->upload->display_errors());
-                $userData["vehical_imege"] = "";
+                // Upload failed: keep the document that is already stored
             } else {
                 $driving_licence_photo = $this->upload->data()["file_name"];
                 $userData["vehical_imege"] = $driving_licence_photo;
@@ -7789,7 +7733,7 @@ ORDER BY `u`.`id` DESC";
 
        public function driver_referral_history_post()
     {
-        $user_id = $this->post("driver_id");
+        $user_id = (int) $this->post("driver_id");
 
         if (empty($user_id)) {
             $this->response([
@@ -7808,6 +7752,8 @@ ORDER BY `u`.`id` DESC";
                 $this->db->join('driver_details ref', 'rh.referral_id = ref.id', 'left');
                 $this->db->join('driver_details friend', 'rh.friend_id = friend.id', 'left');
         $this->db->where("(rh.referral_id = $user_id OR rh.friend_id = $user_id)");
+        // Customer referrals are in the same table and their ids overlap with driver ids
+        $this->db->where("rh.type", "Driver");
         $this->db->order_by("rh.created_at", "DESC");
 
         $query = $this->db->get();
@@ -7839,6 +7785,29 @@ ORDER BY `u`.`id` DESC";
         $gateway_name = strip_tags($this->post("gateway_name"));
         $getamount = $this->user->getamount($user_id);
 
+        if (empty($getamount) || !is_numeric($Amount) || $Amount <= 0) {
+            $this->response(
+                [
+                    "status" => false,
+                    "message" => "Please enter a valid amount",
+                ],
+                REST_Controller::HTTP_OK
+            );
+            return;
+        }
+
+        // The same payment must not be credited twice
+        if ($txn_id != "" && $txn_id != "null" && $this->db->where("txn_id", $txn_id)->count_all_results("wallet_transaction") > 0) {
+            $this->response(
+                [
+                    "status" => false,
+                    "message" => "This payment is already added to the wallet",
+                ],
+                REST_Controller::HTTP_OK
+            );
+            return;
+        }
+
         $totalamount = $getamount[0]->wallet_amount + $Amount;
 
         $userData = ["id" => $user_id, "wallet_amount" => $totalamount];
@@ -7855,7 +7824,9 @@ ORDER BY `u`.`id` DESC";
 
         $userData = [
             "driver_id" => $user_id,
-            "balance" => $Amount,
+            "balance" => $totalamount,
+            "txn_amount" => $Amount,
+            "cr_dr" => "+1",
             "txn_id" => $txn_id,
             "txn_date" => $txn_date,
             "status" => $status,
@@ -7922,7 +7893,7 @@ ORDER BY `u`.`id` DESC";
 
             $data1 = $this->db->get()->row();
             
-            $wallet_amount = $data1->wallet_amount;
+            $wallet_amount = $data1->wallet_amount ?? 0;
             
 
             // $sql = "Select * from  wallet_transaction join driver_details on wallet_transaction.driver_id =driver_details.id where driver_details.id=$user_id  and wallet_transaction.refferal_status IS NULL  and  wallet_transaction.admin_pay!='1' and (wallet_transaction.incentive_status =0 and  incentive_bounus_status =0 and booking_trip=0) or driver_details.id=$user_id  and wallet_transaction.refferal_status = 0  and  wallet_transaction.admin_pay!='1' and (wallet_transaction.incentive_status =0 and  incentive_bounus_status =0 and booking_trip=0)  order by wallet_transaction.wallet_id desc";
@@ -7996,7 +7967,8 @@ ORDER BY `u`.`id` DESC";
             //     );
             // }
 
-            if (!empty($data)) {
+            // The balance must be returned also when there is no top-up or withdrawal entry yet
+            if (!empty($data1)) {
                 $stored_balance = $this->formatBalance($wallet_amount);
                 
                 $calc_query = "
@@ -8042,9 +8014,27 @@ ORDER BY `u`.`id` DESC";
         }
     }
 
+    // The settings row also holds mail, SMS and payment gateway credentials; the apps never need them
+    private function hide_secret_settings($data)
+    {
+        $secrets = ['smtp_username', 'smtp_password', 'sms_username', 'sms_password', 'serv_secret_key', 'authorize_key', 'authorize_id', 'braintree_public_key', 'braintree_private_key'];
+        if (is_array($data) || is_object($data)) {
+            foreach ($data as $key => &$value) {
+                if (is_array($value) || is_object($value)) {
+                    $value = $this->hide_secret_settings($value);
+                } else if (in_array($key, $secrets, true)) {
+                    $value = '';
+                }
+            }
+            unset($value);
+        }
+        return $data;
+    }
+
     public function minimum_balance_post()
     {
         $data = $this->dynamic_model->getdatafromtable("settings");
+        $data = $this->hide_secret_settings($data);
 
         if (!empty($data)) {
             $this->response(
@@ -8189,7 +8179,7 @@ ORDER BY `u`.`id` DESC";
         $user = $this->dynamic_model->getdatafromtable(
             "driver_details",
             $con,
-            "bank_name,account_number,bank_code"
+            "bank_name,account_number,ifsc_code as bank_code"
         );
 
         if ($user) {
@@ -8217,19 +8207,54 @@ ORDER BY `u`.`id` DESC";
 
     public function send_windraw_request_post()
     {
-        $driver_id = strip_tags($this->post("driver_id"));
+        $driver_id = (int) $this->post("driver_id");
         $amount = strip_tags($this->post("amount"));
 
-        $sql = "SELECT * FROM `driver_details` WHERE `driver_details`.`id`=$driver_id
-     ORDER BY `driver_details`.`id` DESC";
-        $query = $this->db->query($sql);
-        $user_val = $query->result_array();
+        $user_val = $this->db->where("id", $driver_id)->get("driver_details")->row_array();
 
-        $wallet_amount = $user_val[0]["wallet_amount"];
+        // send_widraw.amount is a whole-rupee column, so decimals would be paid out differently than debited
+        if (empty($user_val) || !is_numeric($amount) || $amount <= 0 || floor($amount) != $amount) {
+            $this->response(
+                [
+                    "status" => false,
 
-        $final_amount = $wallet_amount - $amount;
+                    "message" => empty($user_val) ? "Driver not found" : "Please enter a valid whole amount",
+                ],
+                REST_Controller::HTTP_OK
+            );
+            return;
+        }
 
-        if ($wallet_amount < $amount) {
+        // The money goes to the stored bank account, so it must be one that can be paid to
+        list(, $bank_errors) = (new Input_rules)->check($this->config->item('input_rules')['driver/authentication/driver_bank_post'], [
+            'bank_name' => $user_val['bank_name'],
+            'account_number' => $user_val['account_number'],
+            'bank_code' => $user_val['ifsc_code'],
+        ]);
+        if (!empty($bank_errors)) {
+            $this->response(
+                [
+                    "status" => false,
+
+                    "message" => "Please add your correct bank details in your profile first. " . reset($bank_errors),
+                ],
+                REST_Controller::HTTP_OK
+            );
+            return;
+        }
+
+        $amount = (int) $amount;
+
+        $this->db->trans_start();
+
+        // Check and debit in one statement, so two requests cannot spend the same balance
+        $this->db->query(
+            "UPDATE driver_details SET wallet_amount = ROUND(wallet_amount - ?, 2) WHERE id = ? AND ROUND(wallet_amount, 2) >= ?",
+            [$amount, $driver_id, $amount]
+        );
+
+        if ($this->db->affected_rows() == 0) {
+            $this->db->trans_complete();
             $this->response(
                 [
                     "status" => false,
@@ -8252,12 +8277,7 @@ ORDER BY `u`.`id` DESC";
 
             $insert = $this->db->insert("send_widraw", $userData);
 
-            $data = [
-                "wallet_amount" => $final_amount,
-            ];
-            $this->db->where("id", $driver_id);
-
-            $this->db->update("driver_details", $data);
+            $final_amount = $this->db->select("wallet_amount")->where("id", $driver_id)->get("driver_details")->row()->wallet_amount;
 
             date_default_timezone_set("Asia/Calcutta");
 
@@ -8266,7 +8286,12 @@ ORDER BY `u`.`id` DESC";
 
             $userData = [
                 "driver_id" => $driver_id,
-                "balance" => $amount,
+                "balance" => $final_amount,
+                "txn_amount" => $amount,
+                "cr_dr" => "-1",
+                "sign" => "-",
+                "txn_date" => $date . " " . $time,
+                "date_modified" => $date . " " . $time,
                 "Note" => "Withdrawal Request Waiting For Approval",
                 "incentive_status" => 0,
                 "booking_trip" => 0,
@@ -8277,7 +8302,9 @@ ORDER BY `u`.`id` DESC";
 
             $insert = $this->db->insert("wallet_transaction", $userData);
 
-            if ($insert) {
+            $this->db->trans_complete();
+
+            if ($insert && $this->db->trans_status() !== false) {
                 $this->response(
                     [
                         "status" => true,
@@ -8301,7 +8328,7 @@ ORDER BY `u`.`id` DESC";
 
     public function get_widrwwal_post()
     {
-        $driver_id = strip_tags($this->post("driver_id"));
+        $driver_id = (int) $this->post("driver_id");
 
         $con = [
             "driver_id" => $driver_id,
@@ -8329,6 +8356,8 @@ ORDER BY `u`.`id` DESC";
                     "message" => "Get Successfully ",
 
                     "total" => $total,
+
+                    "wallet" => $this->user->getamount($driver_id)[0]->wallet_amount ?? 0,
 
                     "data" => $user,
                 ],
@@ -8424,7 +8453,7 @@ ORDER BY `u`.`id` DESC";
                     "id" => $user_id,
                 ];
                 $new_data = [
-                    "password" => md5($new_password),
+                    "password" => password_hash($new_password, PASSWORD_DEFAULT),
                 ];
 
                 $Res = $this->user->updateProfile(
@@ -8561,111 +8590,112 @@ ORDER BY `u`.`id` DESC";
         }
     }
 
+    // Older name of logout
     public function logout_user_post()
     {
-        $user_id = $this->post("user_id");
-        $device_info = $this->post("device_id");
-        $user = $this->dynamic_model->getdatafromtable("userdetails", array('id' => $user_id));
-
-        $this->db->where('device_info', $device_info);
-        $this->db->where('user_email', $user[0]['mobile']);
-        $delete = $this->db->delete('user_sessions');
-        if ($delete) {
-            $arg["status"] = true;
-            $arg["error_code"] = REST_Controller::HTTP_OK;
-            $arg["error_line"] = __LINE__;
-            $arg["message"] = "Logout successfully";
-            $arg["data"] = [];
-            $this->response($arg, REST_Controller::HTTP_OK);
-        } else {
-            $arg["status"] = false;
-            $arg["error_code"] = REST_Controller::HTTP_OK;
-            $arg["error_line"] = __LINE__;
-            $arg["message"] = "PLease send Mobile";
-            $arg["data"] = [];
-        }
+        $this->logout_POST();
     }
+
+    // Switched off for the first release, see config/driver_auth.php. Not every database has the tables for plans.
+    private function plans_on()
+    {
+        return $this->config->item('driver_plans') === true && $this->db->table_exists('plans');
+    }
+
+    // The plan a driver can buy now, or null
+    private function buyable_plan($plan_id)
+    {
+        if (!$this->plans_on() || !$this->db->table_exists('driver_plan_transactions') || !$this->db->field_exists('plan_id', 'driver_details')) {
+            return null;
+        }
+        $plan = $this->db->where(['id' => (int) $plan_id, 'status' => 1, 'user_type' => 'driver'])->get('plans')->row_array();
+        return !empty($plan) && (float) $plan['price'] >= 1 ? $plan : null;
+    }
+
+    private function plan_payment_owner($driver_id, $plan_id, $amount_paise)
+    {
+        return ['user_type' => 'driver', 'user_id' => $driver_id, 'purpose' => 'plan', 'amount_paise' => $amount_paise, 'reference' => 'plan ' . (int) $plan_id];
+    }
+
+    // Creates the Razorpay order for a plan. Call it before opening the payment page. The price comes from the plan.
+    public function create_plan_order_post()
+    {
+        $plan = $this->buyable_plan($this->post('plan_id'));
+        if (!$plan) {
+            return $this->response(["status" => false, "message" => "This plan is not available"], REST_Controller::HTTP_OK);
+        }
+        $this->load->library('razorpay_service');
+        $order = $this->razorpay_service->create_order(
+            $this->plan_payment_owner((int) $this->post('user_id'), $plan['id'], (int) round($plan['price'] * 100))
+        );
+        if (!$order) {
+            return $this->response(["status" => false, "message" => "Online payment is not available right now. Please try again later."], REST_Controller::HTTP_OK);
+        }
+        return $this->response(["status" => true, "message" => "Order created", "data" => $order], REST_Controller::HTTP_OK);
+    }
+
+    // Starts a plan, only for a payment that Razorpay confirms: the order of create_plan_order, its signature and amount
     public function plan_purchase_post()
     {
-        $user_type = $this->post("user_type");
-        $plan_id = $this->post("plan_id");
-        $user_id = $this->post("user_id");
+        $driver_id = (int) $this->post('user_id');
+        $order_id = trim((string) $this->post('order_id'));
+        $payment_id = trim((string) $this->post('transaction_id'));
 
-        $current_date = date('Y-m-d');
-
-        $plan_data = $this->db->where('id', $plan_id)->get('plans')->row_array();
-
-        $plans = [];
-
-        if ($plan_data) {
-            if ($plan_data['type'] == 'monthly') {
-                $days = 30;
-            } else if ($plan_data['type'] == '3 months') {
-                $days = 90;
-            } else if ($plan_data['type'] == '6 months') {
-                $days = 180;
-            } else if ($plan_data['type'] == '1 year') {
-                $days = 365;
-            } else {
-                $days = 1;
-            }
-
-            $new_date = date('Y-m-d', strtotime($current_date . ' + ' . $days . ' days'));
-
-
-            $plans = [
-                'start_date' => $current_date,
-                'end_date' => $new_date,
-                'plan_id' => $plan_id,
-            ];
+        $plan = $this->buyable_plan($this->post('plan_id'));
+        if (!$plan) {
+            return $this->response(["status" => false, "message" => "This plan is not available"], REST_Controller::HTTP_OK);
         }
 
-        $insert = [
-            'user_id' => $user_id,
-            'plan_id' => $plan_id,
-            'transaction_id' => $this->post("transaction_id"),
-            'amount' => $this->post("amount"),
-            'payment_type' => $this->post("payment_type"),
-        ];
+        $this->load->library('razorpay_service');
+        $amount_paise = $this->razorpay_service->order_amount($order_id);
+        $check = $this->razorpay_service->check_payment(
+            $this->plan_payment_owner($driver_id, $plan['id'], $amount_paise),
+            $order_id,
+            $payment_id,
+            $this->post('signature')
+        );
+        if ($check['result'] === 'used') {
+            return $this->response(["status" => true, "message" => "Plan purchase Successfuly"], REST_Controller::HTTP_OK);
+        }
+        if ($check['result'] !== 'paid') {
+            return $this->response([
+                "status" => false,
+                "message" => $check['message'],
+                "payment_pending" => $check['result'] === 'pending',
+            ], REST_Controller::HTTP_OK);
+        }
 
-        if ($user_type == 'driver') {
-            $plan = $this->db->insert('driver_plan_transactions', $insert);
+        $days = ['monthly' => 30, '3 months' => 90, '6 months' => 180, '1 year' => 365];
+        $days = isset($days[$plan['type']]) ? $days[$plan['type']] : 1;
 
-            if (!empty($plans)) {
-                $this->db->where('id', $user_id)->update('driver_details', $plans);
-            }
-
-            $this->response(
-                [
-                    "status" => true,
-                    "message" => "Plan purchase Successfuly",
-                ],
-                REST_Controller::HTTP_OK
-            );
-        } else if ($user_type == 'user') {
-            $plan = $this->db->insert('user_plan_transactions', $insert);
-
-            if (!empty($plans)) {
-                $this->db->where('id', $user_id)->update('userdetails', $plans);
-            }
-
-            $this->response(
-                [
-                    "status" => true,
-                    "message" => "Plan purchase Successfuly",
-                ],
-                REST_Controller::HTTP_OK
-            );
+        // The payment is spent once, together with starting the plan
+        $this->db->trans_begin();
+        $done = $this->razorpay_service->use_payment($check['id'])
+            && $this->db->insert('driver_plan_transactions', [
+                'user_id' => $driver_id,
+                'plan_id' => $plan['id'],
+                'transaction_id' => $payment_id,
+                'amount' => $amount_paise / 100,
+                'payment_type' => 'Razorpay',
+            ])
+            && $this->db->where('id', $driver_id)->update('driver_details', [
+                'start_date' => date('Y-m-d'),
+                'end_date' => date('Y-m-d', strtotime('+' . $days . ' days')),
+                'plan_id' => $plan['id'],
+            ]);
+        if (!$done || $this->db->trans_status() === false) {
+            $this->db->trans_rollback();
+            // The same request arrived twice and the other one was faster
+            $done = $this->razorpay_service->is_used($check['id']);
         } else {
-            $this->response(
-                [
-                    "status" => false,
-                    "message" => "invalid user type",
-                ],
-                REST_Controller::HTTP_OK
-            );
+            $this->db->trans_commit();
         }
+        $this->response([
+            "status" => $done,
+            "message" => $done ? "Plan purchase Successfuly" : "The plan could not be started. Please try again.",
+        ], REST_Controller::HTTP_OK);
     }
+
     public function wallet_request_post()
     {
         $user_id = $this->post("user_id");
@@ -8821,7 +8851,7 @@ ORDER BY `u`.`id` DESC";
     public function get_subscriptionplans_post()
     {
         $type = $this->post("type");
-        $data = $this->db->where('status', 1)->where('user_type', $type)->get('plans')->result_array();
+        $data = !$this->plans_on() ? [] : $this->db->where('status', 1)->where('user_type', $type)->get('plans')->result_array();
 
         if ($data) {
             // $url = base_url('upload/plans/');
@@ -8852,7 +8882,9 @@ ORDER BY `u`.`id` DESC";
         $type = $this->post("user_type");
         $user_id = $this->post("user_id");
 
-        if ($type == 'driver') {
+        if ($type == 'driver' && (!$this->plans_on() || !$this->db->field_exists('plan_id', 'driver_details'))) {
+            $this->response(["status" => false, "message" => "Not plans available"], REST_Controller::HTTP_OK);
+        } else if ($type == 'driver') {
 
             $data = $this->db->select('start_date,end_date, plan_id')->where('id', $user_id)->get('driver_details')->row_array();
             if (empty($data['plan_id']) || $data['plan_id'] == 0) {

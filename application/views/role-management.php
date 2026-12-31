@@ -6,13 +6,12 @@
 <!-- ============================================================== -->
 <div class="row page-titles">
    <div class="col-md-5 align-self-center">
-      <h3 class="text-themecolor">Add New Role</h3>
+      <h3 class="text-themecolor">Roles</h3>
    </div>
    <div class="col-md-7 align-self-center">
       <ol class="breadcrumb">
-         <li class="breadcrumb-item"><a href="<?php echo base_url();?>admin/dashboard">Home</a></li>
-         <li class="breadcrumb-item">RM</li>
-         <li class="breadcrumb-item active">Add New</li>
+         <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+         <li class="breadcrumb-item active">Roles</li>
       </ol>
    </div>
    <div class="">
@@ -44,7 +43,7 @@
 					<div class="adminuser1"></div>
 				
 						<div class="row btn-group" style="clear:both">
-						   <input type="hidden" value="<?php if(isset($_GET['role'])){ echo $_GET['role'];} ?>" id="get_role_id"/>
+						   <input type="hidden" value="<?php if(isset($_GET['role'])){ echo (int) $_GET['role'];} ?>" id="get_role_id"/>
 						   <?php  $roles =  $this->db->query("SELECT * FROM  role");
 							  foreach($roles->result_array('role') as $role) { ?> 
 						   <button class="btn btn-default <?php if(isset($_GET['role'])) { if($_GET['role']== $role['r_id']) { echo "active";}} ?>" type="button" style="text-transform:capitalize" onClick="location.href='<?php echo base_url();?>admin/role_management?role=<?php echo  $role['r_id'];?>'"><?php echo  $role['rolename'];?></button>  
@@ -54,7 +53,7 @@
 							<div style="margin:16px; margin-bottom:0; clear:both;">
 							   <!--<a href="#"  data-toggle="modal" data-target="#myModal">Add Role</a>-->
 							   <input href="#"  data-toggle="modal" data-target="#myModal" type="button" class="btn btn-primary" value="Add Role" id="promoedit">
-							   <input href="#"  data-toggle="modal" data-target="#myModal1" style="margin-left:6px;" type="button" class="btn btn-primary" value="Delete Role" id="promoedit">
+							   <input href="#"  data-toggle="modal" data-target="#myModal1" style="margin-left:6px;" type="button" class="btn btn-danger" value="Delete Role" id="promoedit">
 							   <!--<a href="#"  data-toggle="modal" data-target="#myModal1" style="margin-left:25px;">Delete Role</a>--> 
 							</div>
 						 </div>
@@ -77,12 +76,12 @@
 					 <?php
 						} else {
 						
-						$d = $_GET['role'];
+						$d = (int) $_GET['role'];
 						$check_role = $this->db->query("select * from role where r_id ='$d' ");
 						if($check_role->num_rows == 0) {
 						$this->load->view('role-management');
 						}
-						$d = $_GET['role'];
+						$d = (int) $_GET['role'];
 						
 						$role_id= $this->db->query("select * from role_permission where role_id ='$d' ");
 						if($role_id->num_rows == 1) {

@@ -7,13 +7,13 @@
     <!-- ============================================================== -->
     <div class="row page-titles">
         <div class="col-md-5 align-self-center">
-            <h3 class="text-themecolor">Update Booking Cancel Reason</h3>
+            <h3 class="text-themecolor">Edit cancel reason</h3>
         </div>
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                <li class="breadcrumb-item">Update Booking Cancel Reason</li>
-                <li class="breadcrumb-item active">Update Booking Cancel Reason</li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/cancel_reason">Cancel reasons</a></li>
+                <li class="breadcrumb-item active">Edit</li>
             </ol>
         </div>
         <div class="">
@@ -37,7 +37,7 @@
                 if (($this->session->flashdata('item'))) {
                     $message = $this->session->flashdata('item');
                 ?>
-                    <div id="mess" class="<?php echo $message['class']; ?>"><?php echo $message['message']; ?></div>
+                    <div id="mess" class="<?php echo Admin_list::e($message['class']); ?>"><?php echo Admin_list::e($message['message']); ?></div>
                 <?php
                 } else {
                 }
@@ -93,6 +93,7 @@
                                         <th>Id</th>
                                         <th>User Type</th>
                                         <th>Reason</th>
+                                        <th class="ui-act">Action</th>
                                     </tr>
                                 </thead>
                                 <?php
@@ -109,16 +110,12 @@
                                     if (!empty($results)) {
                                         foreach ($results as $row1) { ?>
                                             <tr class="odd gradeX">
-                                                <td class="center"><?php echo $row1['id']; ?></td>
+                                                <td class="center"><?php echo Admin_list::e($row1['id']); ?></td>
                                                 <td class="center"><?php echo ucfirst($row1['user_type']); ?></td>
-                                                <td class="center"><?php echo $row1['reason']; ?></td>
+                                                <td class="center"><?php echo Admin_list::e($row1['reason']); ?></td>
                                                 <td class="center">
-                                                    <a href="<?php echo base_url(); ?>admin/edit_reason/<?php echo $row1['id']; ?>">
-                                                        <i class="fa fa-pencil-square-o"></i>
-                                                    </a>&nbsp;&nbsp;
-                                                    <a href="#" title="<?php echo $row1['id']; ?>" class="delete">
-                                                        <i class="fa fa-trash-o"></i>
-                                                    </a>
+                                                    <a class="btn btn-sm" href="<?php echo base_url(); ?>admin/edit_reason/<?php echo Admin_list::e($row1['id']); ?>" title="Edit"><i class="fa-solid fa-pen"></i> Edit</a>
+                                                    <a href="#" title="<?php echo Admin_list::e($row1['id']); ?>" class="delete btn btn-sm btn-danger"><i class="fa-solid fa-trash-can"></i> Delete</a>
                                                 </td>
                                             </tr>
                                         <?php }
@@ -142,7 +139,7 @@
 
 <!--   <script src="<?php echo base_url(); ?>assets/js/validation.js"></script> -->
 <?php include "includes/admin-footer.php";  ?>
-<script src="https://alphawizztest.tk/TAXI_APP/assets/plugins/styleswitcher/jQuery.style.switcher.js"></script>
+<script src="<?php echo base_url(); ?>assets/plugins/styleswitcher/jQuery.style.switcher.js"></script>
 <script>
     $(document).on('click', " .delete", function() {
         var r = confirm("Are you sure want to delete the Faq ");

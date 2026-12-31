@@ -6,13 +6,12 @@
 	<!-- ============================================================== -->
 	<div class="row page-titles">
 		<div class="col-md-5 align-self-center">
-			<h3 class="text-themecolor"> Edit Privacy Policy</h3>
+			<h3 class="text-themecolor">Privacy policy</h3>
 		</div>
 		<div class="col-md-7 align-self-center">
 			<ol class="breadcrumb">
-				<li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-				<li class="breadcrumb-item">Privacy Policy</li>
-				<li class="breadcrumb-item active">Edit</li>
+				<li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+				<li class="breadcrumb-item active">Privacy policy</li>
 			</ol>
 		</div>
 		<div class="">
@@ -118,12 +117,20 @@ $driver_privacy = $this->db->where('key','driver-privacy-policy')->get('business
 		</div>
 	</div>
 	<script src="<?php echo base_url(); ?>assets/js/validation.js"></script>
-	<script src="https://cdn.ckeditor.com/4.21.0/standard/ckeditor.js"></script>
+	<script src="https://cdn.jsdelivr.net/npm/tinymce@8.12.0/tinymce.min.js" integrity="sha384-fiA6qMez8uLDL9CJzDiR6RywYnm1AOHScoMygk4yVI2kX1LwKTGfy8/5HjekZsgy" crossorigin="anonymous" referrerpolicy="origin"></script>
 	<script>
-   // CKEDITOR.replace('description');
-   CKEDITOR.replace('privacy_policy');
-CKEDITOR.replace('driver_privacy_policy');
-</script>
+		tinymce.init({
+			selector: '#privacy_policy, #driver_privacy_policy',
+			license_key: 'gpl',
+			height: 400,
+			menubar: false,
+			promotion: false,
+			plugins: 'lists link table code',
+			toolbar: 'undo redo | blocks | bold italic underline | bullist numlist | link table | removeformat code',
+			convert_urls: false, // links stay as they were typed
+			valid_elements: '*[*]' // keep the existing formatting
+		});
+	</script>
 	<script type="text/javascript">
 		$("#taxi_reg").validate({
 			submitHandler: function(form) {

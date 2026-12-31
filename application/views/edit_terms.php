@@ -57,7 +57,7 @@
                <form  method="post" action="<?php echo site_url('admin/update_terms');?>">
                   
                   <div class="">
-				  <?php   $id = $_GET['idp'];
+				  <?php   $id = (int) $_GET['idp'];
                            $query = $this->db->query("SELECT * FROM  terms WHERE  id ='$id'");
                            $row = $query->row('places'); ?>
                      <div class="col-md-12">

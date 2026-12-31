@@ -46,12 +46,12 @@
 <div class="page-wrapper">
     <div class="row page-titles">
         <div class="col-md-5 align-self-center">
-            <h3 class="text-themecolor">SOS Alerts</h3>
+            <h3 class="text-themecolor">SOS alerts</h3>
         </div>
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/sos">SOS Alerts</a></li>
-                <li class="breadcrumb-item active">SOS</li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                <li class="breadcrumb-item active">SOS alerts</li>
             </ol>
         </div>
     </div>
@@ -161,6 +161,48 @@
             </div>
         </div>
         <div class="container-fluid">
+<div class="card">
+<div class="card-body">
+<h4 class="card-title">All SOS Alerts</h4>
+<?php $this->load->view('partials/list_filter', array('list' => $list)); ?>
+<div class="table-responsive">
+<table id="sosList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
+<thead>
+<tr>
+<th class="ui-main ui-fix">ID</th>
+<th class="ui-main">Status</th>
+<th class="ui-main">Name</th>
+<th class="ui-main">Phone</th>
+<th class="ui-main">Raised By</th>
+<th class="ui-main">Time</th>
+<th class="ui-main">Location</th>
+<th class="ui-main">Booking</th>
+</tr>
+</thead>
+<tbody>
+<?php foreach ($list['rows'] as $row1) { ?>
+<tr>
+<td class="center"><?= Admin_list::e($row1['id']) ?></td>
+<td class="center"><?= Admin_list::status(ucfirst((string) $row1['status'])) ?></td>
+<td class="center"><?= Admin_list::e($row1['user_name'] ?? 'Deleted account') ?></td>
+<td class="center"><?= Admin_list::e($row1['user_phone'] ?? '-') ?></td>
+<td class="center"><?= Admin_list::e(ucfirst((string) $row1['user_type'])) ?></td>
+<td class="center"><?= date('d-m-Y H:i', strtotime($row1['triggered_at'])) ?></td>
+<td class="center wrap-text"><?php if ($row1['latitude'] !== null && $row1['longitude'] !== null) { ?><a href="https://www.google.com/maps?q=<?= (float) $row1['latitude'] ?>,<?= (float) $row1['longitude'] ?>" target="_blank" rel="noopener"><?= Admin_list::e($row1['location_address'] ?: 'Open map') ?></a><?php } else { ?>No location sent<?php } ?></td>
+<td class="center"><?= Admin_list::e($row1['trip_id'] ?: '-') ?></td>
+</tr>
+<?php }
+if (!$list['rows']) { ?>
+<tr><td colspan="8" class="text-center">No records match.</td></tr>
+<?php } ?>
+</tbody>
+</table>
+</div>
+<?php $this->load->view('partials/list_pager', array('list' => $list)); ?>
+</div>
+</div>
+</div>
+<div class="container-fluid">
             <div class="row">
                 <div class="col-md-12">
                     <div class="card">
@@ -175,7 +217,7 @@
                                         <select name="city_id" id="city_id" class="form-control" required>
                                             <option value="">-- Select City --</option>
                                             <?php foreach ($cities as $city): ?>
-                                                <option value="<?= $city['id']; ?>"><?= $city['name']; ?></option>
+                                                <option value="<?= Admin_list::e($city['id']); ?>"><?= Admin_list::e($city['name']); ?></option>
                                             <?php endforeach; ?>
                                         </select>
                                     </div>
@@ -184,32 +226,33 @@
                                 <div class="col-md-3">
                                     <div class="form-group">
                                         <label>Police Number</label>
-                                        <input type="text" class="form-control" name="police_number" required>
+                                        <input type="text" class="form-control" name="police_number" required maxlength="12" pattern="[0-9]{3,12}" inputmode="numeric" title="3 to 12 digits">
                                     </div>
                                 </div>
 
                                 <div class="col-md-3">
                                     <div class="form-group">
                                         <label>Ambulance Number</label>
-                                        <input type="text" class="form-control" name="ambulance_number" required>
+                                        <input type="text" class="form-control" name="ambulance_number" required maxlength="12" pattern="[0-9]{3,12}" inputmode="numeric" title="3 to 12 digits">
                                     </div>
                                 </div>
 
                                 <div class="col-md-3">
                                     <div class="form-group">
                                         <label>Fire Department Number</label>
-                                        <input type="text" class="form-control" name="fire_number" required>
+                                        <input type="text" class="form-control" name="fire_number" required maxlength="12" pattern="[0-9]{3,12}" inputmode="numeric" title="3 to 12 digits">
                                     </div>
                                 </div>
 
                                 <div class="col-md-12 d-flex justify-content-end">
-                                    <button type="submit" class="btn btn-success">Save / Update</button>
+                                    <button type="submit" class="btn btn-primary">Save / Update</button>
                                 </div>
                             </form>
 
                             <!-- List -->
                             <h5 class="mt-4">Existing Emergency Numbers</h5>
 
+                            <div class="table-responsive">
                             <table class="table table-bordered">
                                 <thead>
                                     <tr>
@@ -222,19 +265,20 @@
                                 </thead>
                                 <tbody>
                                     <?php foreach ($numbers_list as $num): ?>
-                                        <tr id="row-<?= $num['city_id']; ?>">
-                                            <td><?= $num['name'] ?? 'N/A'; ?></td>
-                                            <td><?= $num['police_number']; ?></td>
-                                            <td><?= $num['ambulance_number']; ?></td>
-                                            <td><?= $num['fire_number']; ?></td>
+                                        <tr id="row-<?= Admin_list::e($num['city_id']); ?>">
+                                            <td><?= Admin_list::e($num['name'] ?? 'N/A'); ?></td>
+                                            <td><?= Admin_list::e($num['police_number']); ?></td>
+                                            <td><?= Admin_list::e($num['ambulance_number']); ?></td>
+                                            <td><?= Admin_list::e($num['fire_number']); ?></td>
                                             <td>
-                                                <button class="btn btn-sm btn-info edit-btn" data-city="<?= $num['city_id']; ?>">Edit</button>
-                                                <button class="btn btn-sm btn-danger delete-btn" data-city="<?= $num['city_id']; ?>">Delete</button>
+                                                <button class="btn btn-sm btn-info edit-btn" data-city="<?= Admin_list::e($num['city_id']); ?>">Edit</button>
+                                                <button class="btn btn-sm btn-danger delete-btn" data-city="<?= Admin_list::e($num['city_id']); ?>">Delete</button>
                                             </td>
                                         </tr>
                                     <?php endforeach; ?>
                                 </tbody>
                             </table>
+                            </div>
 
 
 
@@ -354,30 +398,30 @@
 
             html += `
                 <div class="alert-item ${alert.id === activeAlertId ? 'active' : ''}" 
-                     onclick="focusOnMarker(${alert.id})" 
+                     onclick="focusOnMarker(${Number(alert.id)})" 
                      data-alert-id="${alert.id}">
                     <div class="d-flex justify-content-between align-items-start">
                         <div class="flex-grow-1">
                             <div class="d-flex align-items-center mb-1">
                                 <span class="badge ${badgeClass} sos-badge me-2">
-                                    <i class="fas ${icon}"></i> ${alert.user_type}
+                                    <i class="fas ${icon}"></i> ${esc(alert.user_type)}
                                 </span>
-                                <strong class="text-truncate">${alert.user_name}</strong>
+                                <strong class="text-truncate">${esc(alert.user_name)}</strong>
                             </div>
                             <small class="text-muted d-block">
-                                <i class="fas fa-phone"></i> ${alert.user_phone || 'N/A'}
+                                <i class="fas fa-phone"></i> ${esc(alert.user_phone || 'N/A')}
                             </small>
                             <small class="text-muted d-block">
                                 <i class="fas fa-clock"></i> ${timeAgo}
                             </small>
                             ${alert.trip_id ? `
                             <small class="text-muted d-block">
-                                <i class="fas fa-route"></i> Trip #${alert.trip_id}
+                                <i class="fas fa-route"></i> Trip #${esc(alert.trip_id)}
                             </small>
                             ` : ''}
                         </div>
                         <div class="text-end d-none">
-                            <button class="btn btn-sm btn-outline-danger" onclick="viewAlertDetails(${alert.id}, event)">
+                            <button class="btn btn-sm btn-outline-danger" onclick="viewAlertDetails(${Number(alert.id)}, event)">
                                 <i class="fas fa-eye"></i>
                             </button>
                         </div>
@@ -420,6 +464,7 @@
                     scaledSize: new google.maps.Size(40, 40),
                     anchor: new google.maps.Point(20, 40)
                 },
+                alertId: alert.id,
                 animation: google.maps.Animation.BOUNCE
             });
 
@@ -429,23 +474,23 @@
                     <div class="alert ${alert.user_type === 'driver' ? 'alert-warning' : 'alert-danger'} mb-2">
                         <h6 class="mb-1">
                             <i class="fas ${alert.user_type === 'driver' ? 'fa-car' : 'fa-user'}"></i>
-                            ${alert.user_type.toUpperCase()} SOS ALERT
+                            ${esc(alert.user_type.toUpperCase())} SOS ALERT
                         </h6>
                     </div>
-                    <p><strong>Name:</strong> ${alert.user_name}</p>
-                    <p><strong>Phone:</strong> ${alert.user_phone || 'N/A'}</p>
+                    <p><strong>Name:</strong> ${esc(alert.user_name)}</p>
+                    <p><strong>Phone:</strong> ${esc(alert.user_phone || 'N/A')}</p>
                     <p><strong>Time:</strong> ${new Date(alert.triggered_at).toLocaleString()}</p>
-                    ${alert.location_address ? `<p><strong>Location:</strong> ${alert.location_address}</p>` : ''}
-                    ${alert.trip_id ? `<p><strong>Trip ID:</strong> #${alert.trip_id}</p>` : ''}
+                    ${alert.location_address ? `<p><strong>Location:</strong> ${esc(alert.location_address)}</p>` : ''}
+                    ${alert.trip_id ? `<p><strong>Trip ID:</strong> #${esc(alert.trip_id)}</p>` : ''}
                     <div class="d-grid gap-1 mt-2">
-                        <a href="tel:${alert.user_phone}" class="btn btn-sm btn-primary">
+                        <a href="tel:${esc(alert.user_phone)}" class="btn btn-sm btn-primary">
                             <i class="fas fa-phone"></i> Call User
                         </a>
-                        <a href="https://maps.google.com/?q=${alert.latitude},${alert.longitude}" 
+                        <a href="https://maps.google.com/?q=${parseFloat(alert.latitude)},${parseFloat(alert.longitude)}" 
                            target="_blank" class="btn btn-sm btn-success">
                             <i class="fas fa-map-marker-alt"></i> Open in Maps
                         </a>
-                        <button onclick="viewAlertDetails(${alert.id})" class="btn btn-sm btn-info">
+                        <button onclick="viewAlertDetails(${Number(alert.id)})" class="btn btn-sm btn-info">
                             <i class="fas fa-info-circle"></i> View Details
                         </button>
                     </div>
@@ -517,6 +562,11 @@
             map.setZoom(15);
             setActiveAlert(alertId);
         }
+    }
+
+    // Names and addresses come from the apps, so they are only ever shown as text
+    function esc(value) {
+        return $('<i>').text(value === null || value === undefined ? '' : String(value)).html().replace(/"/g, '&quot;').replace(/'/g, '&#039;');
     }
 
     // View alert details

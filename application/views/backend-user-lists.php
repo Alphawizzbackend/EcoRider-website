@@ -2,15 +2,15 @@
 <div class="page-wrapper">
 			<div class="row page-titles">
                 <div class="col-md-5 align-self-center">
-                    <h3 class="text-themecolor">Backend User Details </h3>
+                    <h3 class="text-themecolor">Staff</h3>
                 </div>
                 <div class="col-md-7 align-self-center">
                     <ol class="breadcrumb">
-                        <li class="breadcrumb-item"><a href="<?php echo base_url();?>admin/dashboard">Home</a></li>
-                        <li class="breadcrumb-item">BU</li>
-                        <li class="breadcrumb-item active">Backend User</li>
+                        <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                        <li class="breadcrumb-item active">Staff</li>
                     </ol>
                 </div>
+                <div class="ui-title-actions"><a class="btn btn-primary" href="<?= base_url() ?>admin/add_backend_user"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add staff member</a></div>
                 
             </div>
             <!-- ============================================================== -->
@@ -48,7 +48,7 @@
 												<td class="center"> <?php echo $row1['username'];?></td>
 												<td class="center"> <?php echo $row1['mobile'];?></td>
 												<td class="center"> <?php echo $row1['email'];?></td>
-												<td class="center"><a href="<?php echo base_url();?>admin/edit_bakend_user?id2=<?php echo $row1['id'];?>" > <i class="fa fa-pencil-square-o"></i></a>&nbsp;&nbsp;<a href="#" title="<?php echo $row1['id'];?>" class="delete"><i class="fa fa-trash-o "></i></a></td>
+												<td class="center"><a class="btn btn-sm" href="<?php echo base_url();?>admin/edit_bakend_user?id2=<?php echo $row1['id'];?>" title="Edit"><i class="fa-solid fa-pen"></i> Edit</a> <a href="#" title="<?php echo $row1['id'];?>" class="delete btn btn-sm btn-danger"><i class="fa-solid fa-trash-can"></i> Delete</a></td>
 											</tr>
 										  <?php } 
 										}else{ ?>

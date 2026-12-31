@@ -2,13 +2,13 @@
 <div class="page-wrapper">
     <div class="row page-titles">
         <div class="col-md-5 align-self-center">
-            <h3 class="text-themecolor">Driver Details </h3>
+            <h3 class="text-themecolor">Notifications of a driver</h3>
         </div>
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                <li class="breadcrumb-item">DM</li>
-                <li class="breadcrumb-item active">View All</li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/view_driver">Drivers</a></li>
+                <li class="breadcrumb-item active">Notifications</li>
             </ol>
         </div>
 
@@ -35,7 +35,7 @@
                     <?php
                     if (($this->session->flashdata('item'))) {
                         $message = $this->session->flashdata('item'); ?>
-                        <div id="mess" class="<?php echo $message['class']; ?>"><?php echo $message['message']; ?></div>
+                        <div id="mess" class="<?php echo Admin_list::e($message['class']); ?>"><?php echo Admin_list::e($message['message']); ?></div>
                     <?php } ?>
                 </div>
                 <div class="card">
@@ -53,16 +53,16 @@
 
 
                                 // $noti=$this->db->query("select * from notification_message where driver_id='".$_GET['iddriver']."' and noti_id=1")->result_array();
-                                $noti = $this->db->query("select * from notification_message where driver_id='" . $_GET['iddriver'] . "'")->result_array();
+                                $noti = $this->db->query("select * from notification_message where driver_id=?", array((int) $_GET['iddriver']))->result_array();
 
                                 ?>
                                 <tbody>
                                     <?php if (isset($noti) && $noti != null) { ?>
                                         <?php $i = 1;
                                         foreach ($noti  as $row1) {    ?>
-                                            <tr class="odd gradeX" id="tr_<?= $row1['id'] ?>">
-                                                <td class="center"><?= $row1['id']; ?></td>
-                                                <td class="center"><?= $row1['message']; ?></td>
+                                            <tr class="odd gradeX" id="tr_<?= Admin_list::e($row1['id']) ?>">
+                                                <td class="center"><?= Admin_list::e($row1['id']); ?></td>
+                                                <td class="center"><?= Admin_list::e($row1['message']); ?></td>
                                                 <td class="center">
     <?= !empty($row1['added_notify_date']) ? date("d/m/Y h:i", strtotime($row1['added_notify_date'])) : "-"; ?>
 </td>

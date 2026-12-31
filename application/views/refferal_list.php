@@ -28,7 +28,7 @@
 				<div class="card">
 					<div class="card-body">
 
-						<form method="POST" action="<?php echo base_url('admin/incentive_list'); ?>">
+						<form method="POST" action="<?php echo base_url('admin/referral_earned_list'); ?>">
 							<div class="row">
 								<div class="col-md-6">
 									<!--  <h4 class="card-title">Search Order</h4> -->

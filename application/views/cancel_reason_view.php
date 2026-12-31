@@ -7,13 +7,12 @@
     <!-- ============================================================== -->
     <div class="row page-titles">
         <div class="col-md-5 align-self-center">
-            <h3 class="text-themecolor">Booking Cancel Reason</h3>
+            <h3 class="text-themecolor">Cancel reasons</h3>
         </div>
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                <li class="breadcrumb-item">Booking Cancel Reason</li>
-                <li class="breadcrumb-item active">Booking Cancel Reason</li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                <li class="breadcrumb-item active">Cancel reasons</li>
             </ol>
         </div>
         <div class="">
@@ -83,53 +82,37 @@
             <div class="col-12">
                 <div class="card">
                     <div class="card-body">
-                        <div class="table-responsive m-t-40">
-                            <table id="#example23" class="display nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
-                                <thead>
-                                    <tr>
-                                        <th>Id</th>
-                                        <th>User Type</th>
-                                        <th>Reason</th>
-                                        <th>Action</th>
-                                    </tr>
-                                </thead>
-                                <?php
-                                //$id = $this->uri->segment(3);
-                                //$qry = " ORDER BY b.id DESC";
-                                //$query1 = $this->db->query($qry);
+                        <div><?php $this->load->view('partials/list_filter', array('list' => $list)); ?>
+<div class="table-responsive">
+<table id="reasonList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
+<thead>
+<tr>
+<th class="ui-main ui-fix">Id</th>
+<th class="ui-main">User Type</th>
+<th class="ui-main">Reason</th>
+<th class="ui-main ui-act">Action</th>
+</tr>
+</thead>
+<tbody>
+<?php foreach ($list['rows'] as $row1) { ?>
+<tr>
+<td class="center"><?= Admin_list::e($row1['id']) ?></td>
+<td class="center"><?= Admin_list::e(ucfirst($row1['user_type'])) ?></td>
+<td class="center wrap-text"><?= Admin_list::e($row1['reason']) ?></td>
+<td class="center">
+<a class="btn btn-sm" href="<?= base_url() ?>admin/edit_reason/<?= (int) $row1['id'] ?>" title="Edit"><i class="fa-solid fa-pen"></i> Edit</a>
+<a href="#" title="<?= (int) $row1['id'] ?>" class="delete btn btn-sm btn-danger"><i class="fa-solid fa-trash-can"></i> Delete</a>
+</td>
+</tr>
+<?php }
+if (!$list['rows']) { ?>
+<tr><td colspan="4" class="text-center">No records match.</td></tr>
+<?php } ?>
+</tbody>
+</table>
+</div>
+<?php $this->load->view('partials/list_pager', array('list' => $list)); ?>
 
-                                $query = $this->db->query("SELECT * FROM  ride_cancel_reason order by id desc");
-                                $row = $query->row('ride_cancel_reason');
-                                ?>
-                                <tbody>
-                                    <?php
-                                    $results = $query->result_array();
-                                    if (!empty($results)) {
-                                        foreach ($results as $row1) { ?>
-                                            <tr class="odd gradeX">
-                                                <td class="center"><?php echo $row1['id']; ?></td>
-                                                <td class="center"><?php echo ucfirst($row1['user_type']); ?></td>
-                                                <td class="center"><?php echo $row1['reason']; ?></td>
-                                                <td class="center">
-                                                    <a href="<?php echo base_url(); ?>admin/edit_reason/<?php echo $row1['id']; ?>">
-                                                        <i class="fa fa-pencil-square-o"></i>
-                                                    </a>&nbsp;&nbsp;
-                                                    <a href="#" title="<?php echo $row1['id']; ?>" class="delete">
-                                                        <i class="fa fa-trash-o"></i>
-                                                    </a>
-                                                </td>
-                                            </tr>
-                                        <?php }
-                                    } else { ?>
-                                        <tr>
-                                            <td colspan="4" class="text-center">No data found.</td>
-                                        </tr>
-                                    <?php } ?>
-                                </tbody>
-
-
-                                <!-- $query1 = $this->db->query($qry); -->
-                            </table>
                         </div>
                     </div>
                 </div>
@@ -140,7 +123,7 @@
 
 <!--   <script src="<?php echo base_url(); ?>assets/js/validation.js"></script> -->
 <?php include "includes/admin-footer.php";  ?>
-<script src="https://alphawizztest.tk/TAXI_APP/assets/plugins/styleswitcher/jQuery.style.switcher.js"></script>
+<script src="<?php echo base_url(); ?>assets/plugins/styleswitcher/jQuery.style.switcher.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
 <script>
@@ -164,7 +147,7 @@
                 type: 'POST',
                 data: { id: id },
                 success: function(cancel) {
-                    if (cancel == 1) {
+                    if ($.trim(cancel) == '1') {
                         Swal.fire(
                             'Deleted!',
                             'The reason has been deleted.',
@@ -174,9 +157,9 @@
                         });
                     } else {
                         Swal.fire(
-                            'Deleted!',
-                            'The reason has been deleted.',
-                            'success'
+                            'Not deleted',
+                            'The reason could not be deleted. Please try again.',
+                            'error'
                         ).then(() => {
                             location.reload();
                         });

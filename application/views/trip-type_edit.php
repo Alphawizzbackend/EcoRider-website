@@ -7,13 +7,13 @@
    <!-- ============================================================== -->
    <div class="row page-titles">
       <div class="col-md-5 align-self-center">
-         <h3 class="text-themecolor">Vehicle Type</h3>
+         <h3 class="text-themecolor">Edit trip type</h3>
       </div>
       <div class="col-md-7 align-self-center">
          <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-            <li class="breadcrumb-item">Cabs</li>
-            <li class="breadcrumb-item active">Edit Vehicle Type</li>
+            <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+            <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/add_trip_type">Trip types</a></li>
+            <li class="breadcrumb-item active">Edit</li>
          </ol>
       </div>
       <div class="">

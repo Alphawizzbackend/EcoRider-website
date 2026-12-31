@@ -6,13 +6,13 @@
 	<!-- ============================================================== -->
 	<div class="row page-titles">
 		<div class="col-md-5 align-self-center">
-			<h3 class="text-themecolor">Add Driver Details</h3>
+			<h3 class="text-themecolor">Add driver</h3>
 		</div>
 		<div class="col-md-7 align-self-center">
 			<ol class="breadcrumb">
-				<li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-				<li class="breadcrumb-item">DM</li>
-				<li class="breadcrumb-item active">Add New</li>
+				<li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+				<li class="breadcrumb-item"><a href="<?= base_url() ?>admin/view_driver">Drivers</a></li>
+				<li class="breadcrumb-item active">Add</li>
 			</ol>
 		</div>
 		<div class="">
@@ -38,9 +38,9 @@
 			<div class="col-md-12">
 				<div class="card">
 					<div class="card-body">
-						<?php if ($this->session->flashdata('message_name')) { ?>
+						<?php if ($this->session->flashdata('message_name1')) { ?>
 							<div class="alert alert-danger" id="selector">
-								<strong>Danger!</strong><?= $this->session->flashdata('message_name');
+								<strong>Error!</strong> <?= $this->session->flashdata('message_name1');
 														?>
 							</div>
 						<?php } ?>
@@ -99,17 +99,10 @@
 										<label>Date Of Birth</label>
 										<span style="color: red;">*</span>
 
-										<input type="date" class="form-control regcom" name="dob" id="datepicker" data-date="" data-date-format="DD/MM/YYYY" value="" required onclick="test1(this);">
+										<input type="date" class="form-control regcom" name="dob" id="datepicker" data-date="" data-date-format="DD/MM/YYYY" max="<?= date('Y-m-d', strtotime('-18 years')) ?>" value="" required>
 									</div>
 								</div>
-								<div class="col-md-4 d-none">
-									<div class="form-group mb-0">
-										<label>Driver Wallet</label>
-										<span style="color: red;">*</span>
-										<input id="wallet_amount" name="wallet_amount" type="text" class="form-control regcom samples">
-										<input id="wallet_amount" name="reject" type="hidden" class="form-control regcom samples" value='0'>
-									</div>
-								</div>
+								<input name="reject" type="hidden" value='0'>
 
 								<div class="col-md-4">
 									<div class="form-group mb-0">
@@ -118,13 +111,13 @@
 										<input type="text" class="form-control regcom" name="address" data-date="" maxlength="140" required>
 									</div>
 								</div>
-								<!-- <div class="col-md-4">
+								<div class="col-md-4">
 									<div class="form-group mb-0">
 										<label>Region</label>
 										<span style="color: red;">*</span>
 										<input type="text" class="form-control regcom" name="region" data-date="" maxlength="40" required>
 									</div>
-								</div> -->
+								</div>
 								<div class="col-md-4">
 									<div class="form-group mb-0">
 										<label>State</label>
@@ -143,7 +136,7 @@
 									<div class="form-group mb-0">
 										<label>Pincode</label>
 										<span style="color: red;">*</span>
-										<input type="text" class="form-control regcom" name="pin_code" data-date="" maxlength="40" required>
+										<input type="text" class="form-control regcom" name="pin_code" data-date="" maxlength="6" pattern="\d{6}" inputmode="numeric" title="6 digits" required>
 									</div>
 								</div>
 
@@ -218,7 +211,7 @@
 									<div class="form-group mb-0">
 										<label>License Number</label>
 										<span style="color: red;">*</span>
-										<input type="number" class="form-control regcom" name="license_no" data-date="" minlength="16" maxlength="16" required min="1">
+										<input type="text" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20);" class="form-control regcom" name="license_no" data-date="" minlength="8" maxlength="20" required>
 									</div>
 								</div>
 								<div class="col-md-4">
@@ -226,7 +219,7 @@
 										<label>License Expire</label>
 										<span style="color: red;">*</span>
 										<input type="date" class="form-control regcom" name="driving_expire" id="datepicker"
-											min="<?= date('Y-m-d') ?>" required onclick="test1(this);">
+											min="<?= date('Y-m-d') ?>" required>
 									</div>
 								</div>
 
@@ -273,6 +266,12 @@
 										<input type="text" class="form-control regcom" name="ifsc_code" id="ifsc_code" value="" required>
 									</div>
 								</div>
+								<div class="col-md-4">
+									<div class="form-group mb-0">
+										<label>UPI ID</label>
+										<input type="text" class="form-control regcom" name="upi_id" id="upi_id" maxlength="100" placeholder="name@bank">
+									</div>
+								</div>
 								<?php /*?>
 								<div class="col-md-4">
 								
@@ -311,11 +310,11 @@
 										<input type="file" id="driving_license" class="form-control regcom" name="driving_license" id="carno" required>
 									</div>
 								</div>
-								<div class="col-md-4 d-none">
+								<div class="col-md-4">
 									<div class="form-group mb-0">
 										<label>Upload Driving License (Back) </label>
 										<span style="color: red;">*</span>
-										<input type="file" id="driving_licence_photo_back" class="form-control regcom" name="driving_licence_photo_back" id="carno">
+										<input type="file" id="driving_licence_photo_back" class="form-control regcom" name="driving_licence_photo_back" id="carno" required>
 									</div>
 								</div>
 							</div>
@@ -323,7 +322,7 @@
 								<div class="col-md-4">
 
 									<div class="form-group mb-0">
-										<label>Aadhar Card Frant Image</label>
+										<label>Aadhar Card Front Image</label>
 										<span style="color: red;">*</span>
 										<input type="file" id="aadhar_card_f" class="form-control regcom" name="aadhar_card_f" id="carno" required>
 									</div>

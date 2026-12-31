@@ -186,7 +186,7 @@ class WalletModel extends CI_Model {
         $this->db->select('*');
         $this->db->from($this->wallet_transaction_table);
         $this->db->where('driver_id', $driver_id);
-        $this->db->order_by('date_modified', 'DESC');
+        $this->db->order_by('wallet_id', 'DESC');
         $this->db->limit($limit, $offset);
         
         $query = $this->db->get();
@@ -443,5 +443,27 @@ class WalletModel extends CI_Model {
         }
 
         return ['success' => false];
+    }
+
+    /**
+     * Adds a checked online payment once. Everything is saved together or not at all.
+     *
+     * @param int $payment_row_id - row of razorpay_payments
+     * @return bool - false when the payment was already used or could not be saved
+     */
+    public function creditOnlinePayment($driver_id, $amount, $razorpay_payment_id, $payment_row_id)
+    {
+        $this->db->trans_begin();
+        // Two credits for the same driver wait for each other, so none is lost
+        $this->db->query("SELECT id FROM driver_details WHERE id = ? FOR UPDATE", [$driver_id]);
+        $done = $this->razorpay_service->use_payment($payment_row_id)
+            && $this->recordTransaction($driver_id, $amount, 'success', $razorpay_payment_id)['success']
+            && $this->creditWallet($driver_id, $amount, $razorpay_payment_id)['success'];
+        if (!$done || $this->db->trans_status() === false) {
+            $this->db->trans_rollback();
+            return false;
+        }
+        $this->db->trans_commit();
+        return true;
     }
 }

@@ -5,9 +5,10 @@ class Paytm extends CI_Controller
 
 	public function __construct()
 	{ 
+		parent::__construct();
+		closed_page('Paying on this website is closed. Please pay in the EcoRider app.');
         require_once("paytm/lib/config_paytm.php");
         require_once("paytm/lib/encdec_paytm.php");
-		parent::__construct();
 		// Allow from any origin
 	if (isset($_SERVER['HTTP_ORIGIN'])) {
         header("Access-Control-Allow-Origin: {$_SERVER['HTTP_ORIGIN']}");

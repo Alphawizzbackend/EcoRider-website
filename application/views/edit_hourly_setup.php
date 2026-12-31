@@ -146,7 +146,7 @@
                         <!-- -->
 
                         <?php 
-                          $id	 = $this->uri->segment(3);
+                          $id	 = (int) $this->uri->segment(3);
                           $query = $this->db->query("SELECT * FROM  houly_setup WHERE  id ='$id'");
 
                           $row = $query->row('houly_setup'); 

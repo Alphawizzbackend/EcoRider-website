@@ -2,13 +2,12 @@
 <div class="page-wrapper">
     <div class="row page-titles">
         <div class="col-md-5 align-self-center">
-            <h3 class="text-themecolor">Review Rating Details </h3>
+            <h3 class="text-themecolor">Reviews</h3>
         </div>
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                <li class="breadcrumb-item">DM</li>
-                <li class="breadcrumb-item active">View All</li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                <li class="breadcrumb-item active">Reviews</li>
             </ol>
         </div>
 
@@ -33,90 +32,42 @@
                 <?php } ?>
                 <div class="card">
                     <div class="card-body">
-                        <div class="table-responsive m-t-40">
-                            <table id="example231" class="display nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
-                                <thead>
-                                    <tr>
-                                        <th>Sr No.</th>
+                        <div><p><strong><?= (int) $list['totals']['Reviews'] ?></strong> reviews, average rating <strong><?= number_format((float) $list['totals']['Average rating'], 2) ?></strong> of 5</p>
+<?php $this->load->view('partials/list_filter', array('list' => $list)); ?>
+<div class="table-responsive">
+<table id="reviewList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
+<thead>
+<tr>
+<th class="ui-main ui-fix">ID</th>
+<th class="ui-main">Rating</th>
+<th class="ui-main">Review</th>
+<th class="ui-main">Customer</th>
+<th class="ui-main">Driver</th>
+<th class="ui-main">Booking</th>
+<th class="ui-main">Date</th>
+</tr>
+</thead>
+<tbody>
+<?php foreach ($list['rows'] as $row1) { ?>
+<tr>
+<td class="center"><?= Admin_list::e($row1['id']) ?></td>
+<td class="center"><span style="color: #b45309" aria-hidden="true"><?= str_repeat('★', max(0, min(5, (int) round((float) $row1['rating'])))) ?></span> <?= Admin_list::e($row1['rating']) ?></td>
+<td style="white-space: normal; min-width: 220px;"><?= nl2br(Admin_list::e(trim((string) $row1['comment']) !== '' ? $row1['comment'] : '-')) ?></td>
+<td class="center"><?= $row1['found_user'] ? Admin_list::e($row1['cust_name']) : 'Deleted customer' ?><br><small>ID <?= (int) $row1['user_id'] ?></small></td>
+<td class="center"><?= $row1['found_driver'] ? Admin_list::e($row1['driver_name']) : 'Deleted driver' ?><br><small>ID <?= (int) $row1['driver_id'] ?></small>
+<?php if ($row1['wrong_driver']) { ?><br><span class="label label-warning">Not the driver of this booking</span><?php } ?></td>
+<td class="center"><?= Admin_list::e($row1['booking_id'] ?: '-') ?></td>
+<td class="center"><?= date('d-m-Y', strtotime($row1['time'])) ?></td>
+</tr>
+<?php }
+if (!$list['rows']) { ?>
+<tr><td colspan="7" class="text-center">No records match.</td></tr>
+<?php } ?>
+</tbody>
+</table>
+</div>
+<?php $this->load->view('partials/list_pager', array('list' => $list)); ?>
 
-                                        <th>User Name</th>
-                                        <th>Driver Name</th>
-                                        <th>Review</th>
-                                        <th>Rating</th>
-                                        <th>date</th>
-
-                                        <!--    <th>Action</th> -->
-                                        <!-- <th>Status</th> -->
-
-
-                                    </tr>
-                                </thead>
-                                <tbody>
-
-                                    <?php
-
-                                    $amount = 0;
-
-                                    $this->db->select('driver_review.*, userdetails.username as cust_name, driver_details.user_name as driver_name');
-                                    $this->db->from('driver_review');
-                                    $this->db->join('driver_details', 'driver_review.driver_id = driver_details.id', 'left');
-                                    $this->db->join('userdetails', 'driver_review.user_id = userdetails.id', 'left');
-                                    $this->db->order_by('driver_review.id', 'DESC');
-                                    $query = $this->db->get();
-                                    $driver_list = $query->result_array();
-                                    
-
-
-
-
-                                    if (!empty($driver_list)) {
-
-                                    ?>
-                                        <?php $i = 1;
-                                        foreach ($driver_list as $row1) {
-
-
-
-
-
-                                            /*$total_pay=   $data1->total_balance+$data_incentive->total_balance+$data_refferal->total_balance-$data2->total_balance-$data->total_balance;*/
-
-
-                                        ?>
-                                            <tr class="odd gradeX">
-                                                <td class="center"> <?php echo $i; ?></td>
-                                                <!-- <td class="center"> <?php echo $row1->booking_id; ?></td> -->
-                                                <td class="center"> <?php echo $row1['cust_name']; ?></td>
-                                                <td class="center"> <?php echo  $row1['driver_name']; ?></td>
-                                                <td class="center"> <?php echo $row1['comment'];; ?></td>
-                                                <td class="center"> <?php echo  $row1['rating'];; ?></td>
-                                                <td class="center"> <?php echo date("d-m-Y", strtotime($row1['time'])); ?>
-
-                                                </td>
-                                                <!-- <td class="center"> <?php //echo date("d-m-Y H:i:s", strtotime($row1['time'])); ?>
-
-                                                </td> -->
-
-
-                                            </tr>
-
-                                        <?php $i++;
-                                        }
-                                    } else { ?>
-                                        <tr class="odd gradeX">
-                                            <td class="center" colspan="6">No data available. </td>
-                                        </tr>
-                                    <?php   } ?>
-
-                                    <!-- <tr>
-                                            <td>Final Total</td>    
-                                            <td>-</td>  
-                                            <td>-</td>  
-                                            <td><?php echo $amount ?></td>
-                                            <td>-</td>
-                                            </tr> -->
-                                </tbody>
-                            </table>
                         </div>
                     </div>
                 </div>

@@ -49,6 +49,8 @@
         background: #a8a8a8;
     }
 
+    #bookingList .address { white-space: normal; min-width: 200px; }
+
     table th, table td{
         padding: 10px;
     }
@@ -61,164 +63,26 @@
     <!-- ============================================================== -->
     <div class="row page-titles">
         <div class="col-md-5 align-self-center">
-            <h3 class="text-themecolor">Current Booking List</h3>
+            <h3 class="text-themecolor">Rides</h3>
         </div>
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="javascript:void(0)">Home</a></li>
-                <li class="breadcrumb-item ">VBD</li>
-                <li class="breadcrumb-item active">Assign Driver</li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                <li class="breadcrumb-item active">Rides</li>
             </ol>
         </div>
 
     </div>
     <?php
-
-    // $today_count = $this->db->query("select count(*) as today_count from bookingdetails   LEFT JOIN userdetails u ON u.id = bookingdetails.user_id where DATE(created_date)=CURDATE() and booking_type='Point To Point'")->row();
-
-    // $tomorrow_count = $this->db->query("select count(id) as tomorrow_count from bookingdetails where accept_reject in (0) and booking_type='Point To Point'")->row();
-    // $on_going_data = $this->db->query("select count(id) as tomorrow_count from bookingdetails where accept_reject in (1,2) and booking_type='Point To Point'")->row();
-
-    // $pending = $this->db->query("select count(*) as pending from bookingdetails where accept_reject='3' and booking_type='Point To Point'")->row();
-    // $cancelled = $this->db->query("select count(*) as cancelled from bookingdetails where accept_reject in (4,5) and booking_type='Point To Point'")->row();
-
-    // $user_cancel = $this->db->query("select count(*) as user_cancel from bookingdetails where accept_reject='4' and booking_type='Point To Point'")->row();
-
-    // $driver_cancel = $this->db->query("select count(*) as driver_cancel from bookingdetails where accept_reject='5' and booking_type='Point To Point'")->row();
-
-    // $all = $this->db->query("select count(*) as all_book from bookingdetails where booking_type='Point To Point'")->row();
-
-
-    $this->db->select('COUNT(*) as today_count');
-    $this->db->from('bookingdetails');
-    $this->db->join('userdetails u', 'u.id = bookingdetails.user_id', 'left');
-    $this->db->where('DATE(created_date) = CURDATE()', null, false);
-    $today_count = $this->db->get()->row();
-
-    $this->db->select('COUNT(id) as tomorrow_count');
-    $this->db->from('bookingdetails');
-    $this->db->where_in('accept_reject', [0]);
-    $tomorrow_count = $this->db->get()->row();
-
-    $this->db->select('COUNT(id) as tomorrow_count');
-    $this->db->from('bookingdetails');
-    $this->db->where_in('accept_reject', [1, 2]);
-    $on_going_data = $this->db->get()->row();
-
-    $this->db->select('COUNT(*) as pending');
-    $this->db->from('bookingdetails');
-    $this->db->where('accept_reject', 3);
-    $pending = $this->db->get()->row();
-
-
-    $this->db->select('COUNT(*) as cancelled');
-    $this->db->from('bookingdetails');
-    $this->db->where_in('accept_reject', [4, 5]);
-    $cancelled = $this->db->get()->row();
-
-    $this->db->select('COUNT(*) as user_cancel');
-    $this->db->from('bookingdetails');
-    $this->db->where('accept_reject', 4);
-    $user_cancel = $this->db->get()->row();
-
-
-    $this->db->select('COUNT(*) as driver_cancel');
-    $this->db->from('bookingdetails');
-    $this->db->where('accept_reject', 5);
-    $driver_cancel = $this->db->get()->row();
-
-
-    $this->db->select('COUNT(*) as all_book');
-    $this->db->from('bookingdetails');
-    $all = $this->db->get()->row();
-
-
-
-
-
-
-
-
-
-    $query = $this->db->query(" SELECT * FROM `settings` order by id DESC ");
-    $row = $query->row('settings');
-
-    $str = $row->currency;
-    $s = explode(',', $str);
-    $paypal = $row->paypal_option;
-    $s = "";
-    if ($paypal == 'PayPal') {
-        $s = "and item_status='Completed'";
-    }
-    //$status='Booking';    
-    /*if(isset($_GET['status'])) {
-   $item_status = $_GET['status'];
-   
-}
-else
-{
-
- $item_status='';   
-}*/
-    $where = []; // Use an associative array
-
-    // Filter by today's date
-    if (isset($_GET['day'])) {
-        $where['DATE(created_date)'] = date('Y-m-d');
-    }
-
-    // Filter by booking status
-    $accept_reject = isset($_GET['accept_reject']) ? $_GET['accept_reject'] : '';
-
-    switch ($accept_reject) {
-        case 'pending':
-            $this->db->where_in('accept_reject', [0]);
-            break;
-        case 'start':
-            $this->db->where_in('accept_reject', [1, 2]);
-            break;
-        case 'complete':
-            $where['accept_reject'] = 3;
-            break;
-        case 'cancel':
-            $this->db->where_in('accept_reject', [4, 5]);
-            break;
-        case 'user_cancel':
-            $where['accept_reject'] = 4;
-            break;
-        case 'driver_cancel':
-            $where['accept_reject'] = 5;
-            break;
-    }
-
-    // Apply any remaining where conditions from the array
-    if (!empty($where)) {
-        $this->db->where($where);
-    }
-
-
-
-    // if(isset($_GET['status']) && $_GET['status'] == "0") {
-    //    $item_status = $_GET['status'];
-    //   ;
-    // }
-
-    // $query1 = $this->db->query("SELECT * FROM  bookingdetails WHERE purpose='Point to Point Transfer'  and status='$status' and (item_status='Completed' or item_status='')  ORDER BY id DESC");
-    // $this->db->select('b.*, b.id as b_id, u.username,cm.car_model,tt.type as trip_name,d.user_name as driver_name');
-    // $this->db->from('bookingdetails b');
-    // $this->db->join('userdetails u', 'u.id = b.user_id', 'left');
-    // $this->db->join('driver_details d', 'd.id = b.driver_id', 'left');
-    // $this->db->join('car_model cm', 'cm.id = b.vehicle_id', 'left');
-    // $this->db->join('trip_types tt', 'tt.id = b.trip_id', 'left');
-    // $this->db->order_by('b.id', 'DESC');
-
-    // $query = $this->db->get();
-    // $data = $query->result_array();
-
-    $data = isset($bookings) ? $bookings : [];
-
-
-
+    $cards = array(
+        'all' => array('All Booking', array_sum(array_column($totals, 'bookings'))),
+        'today' => array("Today's Booking", $today_count),
+        'pending' => array('Pending Booking', $totals['pending']['bookings']),
+        'start' => array('On Going Booking', $totals['ongoing']['bookings']),
+        'complete' => array('Completed Booking', $totals['completed']['bookings']),
+        'cancel' => array('Cancelled Booking', $totals['cancelled']['bookings']),
+        'disputed' => array('Needs Review', $totals['disputed']['bookings']),
+    );
     ?>
     <!-- ============================================================== -->
     <div class="container-fluid">
@@ -226,339 +90,28 @@ else
         <!-- Start Page Content -->
         <!-- ============================================================== -->
         <div class="card-group customCardBooking">
-            <!-- <div class="card" style="margin: 3px;">
-                        <a href="<?php echo site_url('admin/addpoint'); ?>" >
-                            <div class="card-body">
-                                <div class="row">
-                                    <div class="col-12">
-                                        <h2 class="m-b-0"><i class="mdi mdi-plus text-info"></i></h2>
-                                        <h6 class="card-subtitle">Create New</h6></div>
-                                </div>
-                            </div>
-                        </a>
-                    </div>  -->
-            <div class="card" style="margin: 3px;">
-                <a href="<?php echo site_url('admin/pointview?accett_reject=all'); ?>">
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-12">
-                                <!-- <h2 class="m-b-0"><i class="mdi mdi-briefcase-check text-info"></i></h2> -->
-                                <h3><?php echo $all->all_book; ?></h3>
-                                <h6 class="card-subtitle">All Booking</h6>
-                            </div>
-                        </div>
-                    </div>
-                </a>
-            </div>
-            <div class="card" style="margin: 3px;">
-                <a href="<?php echo site_url('admin/pointview?day=today'); ?>">
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-12">
-                                <!-- <h2 class="m-b-0"><i class="mdi mdi-briefcase-check text-info"></i></h2> -->
-                                <h3> <?php echo $today_count->today_count; ?></h3>
-                                <h6 class="card-subtitle">Today's Booking</h6>
-                            </div>
-                        </div>
-                    </div>
-                </a>
-            </div>
-            <div class="card" style="margin: 3px;">
-                <a href="<?php echo site_url('admin/pointview?accept_reject=pending'); ?>">
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-12">
-                                <!-- <h2 class="m-b-0"><i class="mdi mdi-briefcase-check text-info"></i></h2> -->
-                                <h3><?php echo $tomorrow_count->tomorrow_count; ?></h3>
-                                <h6 class="card-subtitle">Pending Booking</h6>
-                            </div>
-                        </div>
-                    </div>
-                </a>
-            </div>
-
-            <div class="card" style="margin: 3px;">
-                <a href="<?php echo site_url('admin/pointview?accept_reject=start'); ?>">
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-12">
-                                <!-- <h2 class="m-b-0"><i class="mdi mdi-briefcase-check text-info"></i></h2> -->
-
-                                <h3><?php echo $on_going_data->tomorrow_count; ?></h3>
-                                <h6 class="card-subtitle">On Going Booking</h6>
-                            </div>
-                        </div>
-                    </div>
-                </a>
-            </div>
-
-            <div class="card" style="margin: 3px;">
-                <a href="<?php echo site_url('admin/pointview?accept_reject=complete'); ?>">
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-12">
-                                <!-- <h2 class="m-b-0"><i class="mdi mdi-briefcase-check text-info"></i></h2> -->
-                                <h3><?php echo $pending->pending; ?></h3>
-                                <h6 class="card-subtitle">Completed Booking</h6>
-                            </div>
-                        </div>
-                    </div>
-                </a>
-            </div>
-            <?php /*?>   <div class="card" style="margin: 3px;">
-                <a href="<?php echo site_url('admin/pointview?accept_reject=user_cancel'); ?>">
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-12">
-                                // <h2 class="m-b-0"><i class="mdi mdi-briefcase-check text-info"></i></h2>
-                                <h3><?php echo $user_cancel->user_cancel; ?></h3>
-                                <h6 class="card-subtitle">User Cancelled</h6>
-                            </div>
-                        </div>
-                    </div>
-                </a>
-            </div>
-
-            <div class="card" style="margin: 3px;">
-                <a href="<?php echo site_url('admin/pointview?accept_reject=driver_cancel'); ?>">
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-12">
-                                // <h2 class="m-b-0"><i class="mdi mdi-briefcase-check text-info"></i></h2>
-                                <h3><?php echo $driver_cancel->driver_cancel; ?></h3>
-                                <h6 class="card-subtitle">Driver Cancelled</h6>
-                            </div>
-                        </div>
-                    </div>
-                </a>
-            </div>
-
-            <div class="card" style="margin: 3px;">
-                <a href="<?php echo site_url('admin/pointview?accept_reject=cancel'); ?>">
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-12">
-                                // <h2 class="m-b-0"><i class="mdi mdi-briefcase-check text-info"></i></h2>
-                                <h3><?php echo $cancelled->cancelled; ?></h3>
-                                <h6 class="card-subtitle">Cancelled</h6>
-                            </div>
-                        </div>
-                    </div>
-                </a>
-            </div>
-<?php */ ?>
-
-
-        </div>
-
-        <div id="datatableLoader"
-            style="display:none; position:absolute; top:0; left:0; width:100%; height:100%;
-     background:rgba(255,255,255,0.85); z-index:1000; text-align:center;">
-            <div class="spinner-border text-primary"
-                role="status"
-                style="position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); width:3rem; height:3rem;">
-                <span class="visually-hidden">Loading...</span>
-            </div>
-        </div>
-
-
-        <!-- Row -->
+<?php
+$card_on = $list['filters']['accept_reject']['value'];
+$card_on = $card_on !== '' ? $card_on : ($list['filters']['day']['value'] ?: 'all');
+foreach ($cards as $value => $card) { ?>
+<div class="card<?= $value === $card_on ? ' is-on' : '' ?>" style="margin: 3px;">
+<a href="<?= site_url('admin/pointview') . ($value === 'today' ? '?day=today' : '?accept_reject=' . $value) ?>">
+<div class="card-body">
+<h3><?= $card[1] ?></h3>
+<h6 class="card-subtitle"><?= $card[0] ?></h6>
+</div>
+</a>
+</div>
+<?php } ?>
+</div>
+<!-- Row -->
         <div class="row admin_point">
             <div class="col-12">
                 <div class="card">
                     <div class="card-body">
-                        <div class="table-responsive m-t-40">
-                            <table id="point_booking" class="nowrap table-striped tablePadding table-bordered" data-sort-order="desc" cellspacing="0" width="100%">
-                                <thead>
-                                    <tr>
-                                        <!-- <th>SR.No</th> -->
-                                        <th>Trip Id</th>
-                                        <th>Customer</th>
-                                        <!-- <th>Mobile No.</th> -->
-                                        <th>Pickup Address.</th>
-                                        <th>Drop Address.</th>
-                                        <th>Base Fare</th>
-                                        <th>Gst Amount</th>
-                                        <th>Admin Commission</th>
-                                        <!-- <th>Platform Fee</th> -->
-                                        <th>Night Charge</th>
-                                        <th>Distance (KM)</th>
-                                        <th>Distance Amount</th>
-                                        <th>Total Amount</th>
-                                        <!-- <th>Paid Amount</th> -->
+                        <div>
+<?php $this->load->view('partials/booking_table', array('list' => $list, 'with_chat' => true)); ?>
 
-                                        <!-- <th>Booking Type</th> -->
-                                        <th>Status</th>
-                                        <th>Otp</th>
-                                        <th>Vehicle</th>
-                                        <th>Vehicle Type</th>
-                                        <th>Trip Type</th>
-                                        <th>Reason</th>
-                                        <th>Ride Images</th>
-                                        <th>Booking Date/Time</th>
-                                        <th class="no-export">Chat</th>
-                                        <th class="no-export">Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <?php
-                                    if (count($data) > 0) {
-                                        $i = 1;
-                                        foreach ($data as $row1) {
-
-                                            $admin_commission_amount = ($row1['base_fare'] * $row1['admin_percentage']) / 100;
-                                            $gst_amount = ($admin_commission_amount * $row1['gst_charge']) / 100;
-
-
-
-
-                                    ?>
-                                            <tr>
-                                                <!-- <td> <?php echo $i; ?></td> -->
-                                                <td class="center"> <?php echo $row1['uneaque_id']; ?></td>
-                                                <td class="center"> <?php echo $row1['username']; ?></td>
-                                                <!-- <td class="center"> <?php echo $row1['mobile']; ?></td> -->
-                                                <td style=""> <span style="width: 22px; word-break:break-all"><?php echo $row1['pickup_address']; ?></span></td>
-                                                <td><span style="word-wrap: break-word;"><?php echo $row1['drop_address']; ?></span></td>
-                                                <td class="center"><?php echo number_format($row1['base_fare'], 2); ?></td>
-
-                                                <td class="center"><?php echo number_format($gst_amount, 2); ?></td>
-                                                <td class="center"><?php echo number_format($admin_commission_amount, 2); ?></td>
-
-                                                <!-- <td class="center"><?php echo number_format($row1['platfarm_charge'], 2); ?></td> -->
-                                                <td class="center"><?php echo number_format($row1['night_charge'], 2); ?></td>
-                                                <?php if (!empty($row1['is_outstation']) && $row1['is_outstation'] == 1): ?>
-                                                    <!-- <td class="center"><?php echo number_format($row1['per_km_charge'], 2); ?></td> -->
-                                                    <td class="center"><?php echo number_format($row1['distance_km'], 2); ?></td>
-                                                    <td class="center"><?php echo number_format($row1['distance_amount'], 2); ?></td>
-                                                <?php else: ?>
-                                                    <!-- <td class="center">-</td> -->
-                                                    <td class="center">-</td>
-                                                    <td class="center">-</td>
-                                                <?php endif; ?>
-                                                <td class="center"><?php echo number_format($row1['amount'], 2); ?></td>
-
-                                                <!-- <?php if ($row1['accept_reject'] == 4) { ?>
-                                                    <td class="center"> 0</td>
-                                                    <?php  } else { ?>
-                                                        <td class="center"> <?php echo $row1['paid_amount']; ?></td>
-                                                        <?php } ?> -->
-
-                                                <!-- <td class="center"> <?php echo $row1['booking_type']; ?></td> -->
-
-
-
-                                                <?php if ($row1['accept_reject'] == '3') { ?>
-                                                    <td class="center">
-                                                        <span id="book_status">Completed</span>
-                                                    </td>
-                                                <?php } else if ($row1['accept_reject'] == '0') { ?>
-                                                    <td class="center">
-                                                        <span id="book_status">Pending</span>
-                                                    </td>
-                                                <?php   } else if ($row1['accept_reject'] == '6') { ?>
-
-                                                    <td class="center">
-                                                        <span id="book_status">Completed</span>
-                                                    </td>
-                                                <?php  } else if ($row1['accept_reject'] == '4') { ?>
-
-                                                    <td class="center">
-                                                        <span id="book_status">User Cancel Ride</span>
-                                                    </td>
-                                                <?php  } else if ($row1['accept_reject'] == '5') { ?>
-                                                    <td class="center">
-                                                        <span id="book_status">Driver Cancel Ride</span>
-                                                    </td>
-
-                                                <?php  } else if ($row1['accept_reject'] == '2' || $row1['accept_reject'] == '1') { ?>
-                                                    <td class="center">
-                                                        <span id="book_status">Ongoing</span>
-                                                    </td>
-                                                <?php  } else { ?>
-                                                    <td class="center">
-                                                        <span id="book_status">Complete</span>
-                                                    </td>
-                                                <?php } ?>
-
-
-
-
-
-                                                <td class="center"> <?php echo $row1['start_otp'] ?? '-'; ?></td>
-                                                <td class="center"> <?php echo $row1['car_model'] ?? '-'; ?></td>
-                                                <td class="center"> <?php echo $row1['manual_type']; ?></td>
-                                                <td class="center"> <?php echo $row1['trip_name'] ?? '-'; ?></td>
-
-
-                                                <?php ?><td class="center"> <span class="tableDataClass"><?php echo $row1['reason'] ?? '-'; ?></span></td><?php ?>
-                                                <td class="center">
-                                                    <?php
-                                                    if (!empty($row1['ride_images'])) {
-                                                        $images = explode(',', $row1['ride_images']);
-                                                        foreach ($images as $index => $image) {
-                                                            if (!empty($image)) {
-                                                                echo '<a href="' . base_url($image) . '" target="_blank" class="btn btn-sm btn-info mb-1" title="View Image ' . ($index + 1) . '">';
-                                                                echo '<i class="fa fa-image"></i> Image ' . ($index + 1);
-                                                                echo '</a><br>';
-                                                            }
-                                                        }
-                                                    } else {
-                                                        echo '-';
-                                                    }
-                                                    ?>
-                                                </td>
-                                                <td class="center"> <?php echo date("d-m-Y ", strtotime($row1['created_date'])); ?> / <?php echo $row1['booking_time']; ?></td>
-
-
-
-                                                <td class="center">
-                                                    <?php
-                                                    if ($row1['accept_reject'] != '3' && $row1['accept_reject'] != '4' && $row1['accept_reject'] != '5' && $row1['accept_reject'] != '6') {
-                                                    ?>
-                                                        <button type="button" class="btn btn-info btn-sm view-conversation"
-                                                            data-booking-id="<?php echo $row1['b_id']; ?>"
-                                                            data-booking-code="<?php echo $row1['uneaque_id']; ?>"
-                                                            data-user-name="<?php echo $row1['username']; ?>"
-                                                            data-driver-name="<?php echo $row1['driver_name']; ?>">
-                                                            <i class="fa-solid fa-comments"></i> View Chat
-                                                        </button>
-                                                    <?php } else { ?>
-                                                        <span class="text-muted">Chat Not Available</span>
-                                                    <?php } ?>
-                                                </td>
-
-                                                <th>
-                                                    <?php
-
-                                                    if ($row1['accept_reject'] == '4' || $row1['accept_reject'] == '5') {
-                                                    ?>
-
-                                                        <a title="view details" href="#" target="_blank" class='' title="<?php echo $row1['id']; ?>">
-                                                            <i class="fa-solid fa-users-viewfinder fa-lg"></i>
-                                                        </a>
-                                                    <?php } else { ?>
-                                                        <a title="view details" href="<?php echo base_url('admin/invoice') . "?id=" . $row1['b_id']; ?>" target="_blank" class='' title="<?php echo $row1['id']; ?>">
-                                                            <i class="fa-solid fa-users-viewfinder fa-lg"></i>
-                                                        </a>
-                                                    <?php } ?>
-
-
-
-                                                </th>
-
-                                            </tr>
-                                        <?php $i++;
-                                        }
-                                    } else { ?>
-                                        <tr class="odd gradeX">
-                                            <td class="center" colspan="10">No data available. </td>
-                                        </tr>
-                                    <?php
-                                    }
-                                    ?>
-                                </tbody>
-                            </table>
 
                         </div>
                     </div>
@@ -629,14 +182,6 @@ else
 </div>
 
 <!-- This is data table -->
-<script src="https://cdn.datatables.net/buttons/1.2.2/js/dataTables.buttons.min.js"></script>
-<script src="https://cdn.datatables.net/buttons/1.2.2/js/buttons.flash.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/2.5.0/jszip.min.js"></script>
-<script src="https://cdn.rawgit.com/bpampuch/pdfmake/0.1.18/build/pdfmake.min.js"></script>
-<script src="https://cdn.rawgit.com/bpampuch/pdfmake/0.1.18/build/vfs_fonts.js"></script>
-<script src="https://cdn.datatables.net/buttons/1.2.2/js/buttons.html5.min.js"></script>
-<script src="https://cdn.datatables.net/buttons/1.2.2/js/buttons.print.min.js"></script>
-<script src="<?php echo base_url(); ?>assets/plugins/datatables/jquery.dataTables.min.js"></script>
 <!-- start - This is for export functionality only -->
 
 <!-- end - This is for export functionality only -->
@@ -777,7 +322,7 @@ else
         }
 
         function escapeHtml(unsafe) {
-            return unsafe
+            return String(unsafe === null || unsafe === undefined ? '' : unsafe)
                 .replace(/&/g, "&amp;")
                 .replace(/</g, "&lt;")
                 .replace(/>/g, "&gt;")

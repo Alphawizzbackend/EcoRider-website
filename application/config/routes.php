@@ -46,6 +46,8 @@ $route['account'] = "callmycab/account";
 
 $route['logout'] = "callmycab/logout";
 $route['404_override'] = 'admin/not_admin';
+// Old copies of controllers. They declare the class of the real controller, without its login check
+$route['(?i:admin_copy|callmycab_copy|wallet_backup)(/.*)?'] = 'admin/not_admin';
 
 
 /* End of file routes.php */

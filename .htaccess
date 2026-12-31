@@ -1,4 +1,16 @@
+# Files of the project that are not part of the website
+RedirectMatch 404 (?i)/\.(git|env|user\.ini)
+RedirectMatch 404 (?i)/(composer\.json|git\.sh|php\.ini|router\.php|[^/]*\.(sql|log|bak|tgz))$
+
 RewriteEngine on
+# The driver token of the app; some PHP setups do not pass this header on
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+# No list of files for folders without a start page, for example upload/
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteCond %{REQUEST_FILENAME}/index.php !-f
+RewriteCond %{REQUEST_FILENAME}/index.html !-f
+RewriteRule .+ - [R=404,L]
 RewriteCond $1 !^(index\.php|resources|admin\.txt)
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d

@@ -55,7 +55,8 @@ date_default_timezone_set('Asia/Kolkata');
  *
  * NOTE: If you change these, also change the error_reporting() code below
  */
-	define('ENVIRONMENT', isset($_SERVER['CI_ENV']) ? $_SERVER['CI_ENV'] : 'development');
+	// Only PHP's own test server is "development" by itself: a website without CI_ENV must not show errors and SQL
+	define('ENVIRONMENT', !empty($_SERVER['CI_ENV']) ? $_SERVER['CI_ENV'] : (PHP_SAPI === 'cli-server' ? 'development' : 'production'));
 
 /*
  *---------------------------------------------------------------

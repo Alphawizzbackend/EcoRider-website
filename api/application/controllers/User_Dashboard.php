@@ -43,7 +43,7 @@ class User_Dashboard extends REST_Controller {
      $user_id = $this->post('user_id');
      $this->filename = '';
      $config['upload_path'] = 'uploads';
-        $config['allowed_types'] = '*';
+        $config['allowed_types'] = 'gif|jpg|png|jpeg';
         $config['max_filename'] = '255';
           $this->load->library('upload', $config);
  

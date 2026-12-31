@@ -195,24 +195,24 @@
 
                      <!-- <div class="form-group">
                         <label>Start Date</label>
-                        <input type="date" class="form-control regcom"  name="min_day"  value="<?php echo $row->min_day; ?>"  >
+                        <input type="date" class="form-control regcom"  name="min_day"  value="<?php echo isset($row->min_day) ? $row->min_day : ''; ?>"  >
                      </div>
                      <div class="form-group">
                         <label>End Date</label>
-                        <input type="date" class="form-control regcom"  name="max_day"  value="<?php echo $row->max_day; ?>"  >
+                        <input type="date" class="form-control regcom"  name="max_day"  value="<?php echo isset($row->max_day) ? $row->max_day : ''; ?>"  >
                      </div> -->
                      <!-- 							   
                         <div class="form-group">
                                                      <label>Date To</label>
-                                                     <input type="date" class="form-control regcom"  name="date_to"  value="<?php echo $row->date_to; ?>"  >
+                                                     <input type="date" class="form-control regcom"  name="date_to"  value="<?php echo isset($row->date_to) ? $row->date_to : ''; ?>"  >
                                              </div> -->
                      <!--   <div class="form-group">
                         <label>No of Trips</label>
-                        <input  type="number" class="form-control regcom"  name="no_trips" id="driver_number"  value="<?php echo $row->no_trips; ?>">
+                        <input  type="number" class="form-control regcom"  name="no_trips" id="driver_number"  value="<?php echo isset($row->no_trips) ? $row->no_trips : ''; ?>">
                      </div> -->
                      <!-- <div class="form-group">
                         <label>Amount</label>
-                        <input  class="form-control regcom"  name="amount" id="driver_number"  value="<?php echo $row->amount; ?>"  >
+                        <input  class="form-control regcom"  name="amount" id="driver_number"  value="<?php echo isset($row->amount) ? $row->amount : ''; ?>"  >
                      </div> -->
                      <div class="col-md-6">
                         <div class="form-group ">

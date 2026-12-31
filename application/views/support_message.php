@@ -3,6 +3,18 @@
 <link rel="stylesheet" href="//cdnjs.cloudflare.com/ajax/libs/bootstrap-select/1.6.3/css/bootstrap-select.min.css" />
 <script src="<?php echo base_url(); ?>assets/jquery-timepicker-min.js"></script>
 <style>
+    .support-filter .list-filter {
+        background: #fff;
+        border: 0;
+        border-radius: 10px;
+        padding: 20px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    }
+
+    .support-item .badge-success {
+        background: #2e9e5b;
+    }
+
     .chat-container {
         max-width: 100%;
         margin: 0 auto;
@@ -81,7 +93,18 @@
 
     .support-list .support-items {
         overflow-y: auto;
-        height: 500px;
+        height: 440px;
+    }
+
+    .support-search {
+        height: 60px;
+        padding: 11px 20px;
+        border-bottom: 1px solid #eee;
+    }
+
+    .support-search .form-control {
+        height: 38px;
+        min-height: 38px;
     }
 
     .support-list {
@@ -104,7 +127,7 @@
 
     .support-item.active {
         background: #f33f2242;
-        border-left: 4px solid #007bff;
+        border-left: 4px solid #f33f22;
     }
 
     .support-item:last-child {
@@ -146,13 +169,12 @@
 <div class="page-wrapper">
     <div class="row page-titles">
         <div class="col-md-5 align-self-center">
-            <h3 class="text-themecolor">Support Messages</h3>
+            <h3 class="text-themecolor">Chat support</h3>
         </div>
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                <li class="breadcrumb-item">Support</li>
-                <li class="breadcrumb-item active">Messages</li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                <li class="breadcrumb-item active">Chat support</li>
             </ol>
         </div>
         <div class="">
@@ -172,90 +194,17 @@
                     </div>
                 <?php } ?>
 
+                <div class="support-filter">
+                    <?php $this->load->view('partials/list_filter', array('list' => $list, 'hide_per_page' => true)); ?>
+                </div>
                 <div class="row">
-
                     <div class="col-md-4">
                         <div class="support-list">
                             <div class="chat-header">
                                 <h5 class="mb-0">Support Conversations</h5>
                             </div>
                             <div class="support-items">
-                                <?php
-                                $query = $this->db->query("
-                                        SELECT cd.*, 
-                                            cr.reply_message AS latest_reply,
-                                            cr.created_at AS latest_reply_date,
-                                            cr.user_type AS latest_reply_type,
-                                            (SELECT COUNT(*) 
-                                                FROM contact_replies 
-                                                WHERE contact_id = cd.id 
-                                                AND (booking_id IS NULL OR booking_id = '' OR booking_id = 0)
-                                            ) AS reply_count
-                                        FROM contact_details cd
-                                        LEFT JOIN contact_replies cr 
-                                            ON cd.id = cr.contact_id 
-                                        AND cr.created_at = (
-                                            SELECT MAX(created_at) 
-                                            FROM contact_replies 
-                                            WHERE contact_id = cd.id 
-                                                AND (booking_id IS NULL OR booking_id = '' OR booking_id = 0)
-                                        )
-                                        WHERE (cd.booking_id IS NULL OR cd.booking_id = '' OR cd.booking_id = 0)
-                                        ORDER BY cd.created_at DESC
-                                    ");
-                                $support_messages = $query->result();
-                                $i = 0;
-                                if ($support_messages) {
-                                    foreach ($support_messages as $message) {
-                                        $i++;
-
-                                        $has_replies = !empty($message->reply_count) && $message->reply_count > 0;
-                                        $latest_activity = $message->latest_reply_date ?: $message->created_at;
-                                        $preview_message = $message->latest_reply ?: $message->description;
-
-                                        $user_type_badge = '';
-                                        if (!empty($message->user_type)) {
-                                            $badge_class = $message->user_type == 'driver' ? 'badge-info' : 'badge-primary';
-                                            $user_type_badge = '<span class="badge ' . $badge_class . ' badge-sm ml-1">' . ucfirst($message->user_type) . '</span>';
-                                        }
-                                ?>
-                                        <div class="support-item" data-id="<?= $message->id ?>"
-                                            data-email="<?= $message->email ?>"
-                                            data-name="<?= $message->name ?>"
-                                            data-user-type="<?= $message->user_type ?? 'user' ?>">
-                                            <div class="d-flex justify-content-between align-items-start">
-                                                <div class="flex-grow-1">
-                                                    <div class="user-info">
-                                                        <?= $message->name ?>
-                                                        <?= $user_type_badge ?>
-                                                    </div>
-                                                    <div class="preview-message">
-                                                        <?= strlen($preview_message) > 50 ? substr($preview_message, 0, 50) . '...' : $preview_message ?>
-                                                    </div>
-                                                    <div class="message-date">
-                                                        <?= date('M j, g:i A', strtotime($latest_activity)) ?>
-                                                        <?php if ($has_replies): ?>
-                                                            • <?= $message->reply_count ?> repl<?= $message->reply_count == 1 ? 'y' : 'ies' ?>
-                                                        <?php endif; ?>
-                                                    </div>
-                                                </div>
-                                                <div class="text-right">
-                                                    <?php if ($has_replies): ?>
-                                                        <span class="badge badge-success">Replied</span>
-                                                    <?php else: ?>
-                                                        <span class="badge badge-warning">New</span>
-                                                    <?php endif; ?>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    <?php
-                                    }
-                                } else { ?>
-                                    <div class="support-item text-center text-muted">
-                                        <i class="fa fa-comments-o fa-2x mb-2"></i>
-                                        <p>No support messages found</p>
-                                    </div>
-                                <?php } ?>
+                                <?php $this->load->view('partials/support_items', array('list' => $list)); ?>
                             </div>
                         </div>
                     </div>
@@ -297,6 +246,7 @@
                         </div>
                     </div>
                 </div>
+                <?php $this->load->view('partials/list_pager', array('list' => $list)); ?>
             </div>
         </div>
     </div>
@@ -336,6 +286,7 @@
             startAutoRefresh();
         });
 
+        // Filter the conversation list by name, email, message preview, user type or status
         function loadMessages(messageId) {
             if (!messageId) return;
 
@@ -388,7 +339,7 @@
                         <div class="message ${messageClass}">
                             <div class="message-bubble">
                                 <div class="message-sender" style="font-weight: bold; font-size: 12px; margin-bottom: 5px;">
-                                    ${senderName}
+                                    ${escapeHtml(senderName)}
                                 </div>
                                 <div class="message-text">${escapeHtml(reply.reply_message)}</div>
                             </div>
@@ -462,7 +413,7 @@
 
         function refreshChatList() {
             $.ajax({
-                url: '<?= base_url("admin/refresh_chat_list") ?>',
+                url: '<?= base_url("admin/refresh_chat_list") ?>' + window.location.search,
                 type: 'GET',
                 dataType: 'html',
                 success: function(html) {
@@ -526,7 +477,7 @@
         }
 
         function escapeHtml(unsafe) {
-            return unsafe
+            return String(unsafe === null || unsafe === undefined ? '' : unsafe)
                 .replace(/&/g, "&amp;")
                 .replace(/</g, "&lt;")
                 .replace(/>/g, "&gt;")

@@ -195,7 +195,7 @@
 <script type="text/javascript" src="<?php echo base_url();?>assets/js/js/bootstrap.min.js"></script>
 <script type="text/javascript" src="<?php echo base_url();?>assets/js/js/script.js"></script>
 <script type="text/javascript" src="<?php echo base_url();?>assets/js/js/sweetalert.min.js"></script>
-<script type="text/javascript" src="<?php echo base_url();?>assets/js/js/mains.js"></script>
+<script type="text/javascript" src="<?php echo base_url();?>assets/js/js/mains.js?v=2"></script>
  
 </body>
 </html>

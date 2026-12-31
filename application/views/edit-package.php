@@ -39,7 +39,7 @@
          <div class="card">
             <div class="card-body">
                <!-- -->
-			    <?php  $id = $_GET['id'];                           
+			    <?php  $id = (int) $_GET['id'];                           
                            $query = $this->db->query("SELECT * FROM  package_details WHERE  id ='$id'");
                            $row = $query->row('package_details');   ?>
                <form role="form" method="post" id="taxi_reg" name="taxi_reg">

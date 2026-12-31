@@ -58,6 +58,9 @@ class CI_DB_mysqli_driver extends CI_DB {
 	// whether SET NAMES must be used to set the character set
 	var $use_set_names;
 
+	// FALSE: do not use the strict mode of the database server ("stricton" in config/database.php)
+	var $stricton = FALSE;
+
 	// --------------------------------------------------------------------
 
 	/**
@@ -70,13 +73,20 @@ class CI_DB_mysqli_driver extends CI_DB {
 	{
 		if ($this->port != '')
 		{
-			return @mysqli_connect($this->hostname, $this->username, $this->password, $this->database, $this->port);
+			$conn = @mysqli_connect($this->hostname, $this->username, $this->password, $this->database, $this->port);
 		}
 		else
 		{
-			return @mysqli_connect($this->hostname, $this->username, $this->password, $this->database);
+			$conn = @mysqli_connect($this->hostname, $this->username, $this->password, $this->database);
 		}
 
+		// The same as in the API: the forms store an empty date or number as '', which a server in strict mode refuses
+		if ($conn && ! $this->stricton)
+		{
+			mysqli_query($conn, 'SET SESSION sql_mode = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(@@sql_mode, "STRICT_ALL_TABLES,", ""), ",STRICT_ALL_TABLES", ""), "STRICT_ALL_TABLES", ""), "STRICT_TRANS_TABLES,", ""), ",STRICT_TRANS_TABLES", ""), "STRICT_TRANS_TABLES", "")');
+		}
+
+		return $conn;
 	}
 
 	// --------------------------------------------------------------------
