@@ -77,78 +77,79 @@ function convert_to_usd($amount,$from_Currency){
 
 
 	function push_notification_android($title='',$types='',$sender_user_id='',$receiver_user_id=''){
-        //API URL of FCM
-        $ci     = & get_instance();
-        $url = 'https://fcm.googleapis.com/fcm/send';
-        $apiKey = $ci->config->item('android_server_key');
-        $deviceInfo = getdatafromtable("driver_details",array("user_id" => $receiver_user_id),'user_fullname,device_id');
-        $token = @$deviceInfo[0]['user_gcm_code'];
-       // $token = "dH7iP5Bjv7k:APA91bF9l4phK3iq4y9L_wKjKlcQDyJvvfDpUQ6Wi9YdpdRrg-QWemCarYXbRLqsvxhZ1UXgRLgew4awYOuZcr7vVZREItrKdskfdxIqKdnSrmTpziKuh1oDC0ONVRiHfXSJ4Jt4SWmX";
-        $fields = array (
-            'registration_ids' => array (
-                    $token
-            ),
-            'data' => array (
-                    "message" => $title,
-                    'message_info' => $title  
-            ),                
-            'priority' => 'high',
-            'notification' => array(
-                        'title' => "Notification",
-                        'body' => $title,                            
-            ),
-        );
-        $fields = json_encode ($fields );
-       // print_r($fields );die;
-
-        //header includes Content type and api key
-        $headers = array(
-        'Content-Type:application/json',
-        'Authorization:key='.$apiKey
-        );
-
-        $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, $url);
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, $fields);
-        $result = curl_exec($ch);
-        curl_close($ch);
-        return json_decode($result);
+        $ci = & get_instance();
+        $driver = $ci->db->query('SELECT device_id FROM driver_details WHERE id = ?', array((int) $receiver_user_id))->row();
+        return $driver && $driver->device_id ? push_notification(array('title' => 'Notification', 'body' => $title), $driver->device_id) : null;
     }
 
     function send_notification($fcmMsg, $registrationIDs_chunks, $data_book) {
-        $ci     = & get_instance();
-        $url = 'https://fcm.googleapis.com/fcm/send';
-        $server_key = "AAAAv0W7X5g:APA91bF--u_7Rloqa5foHjAAV8fHlSdFJS07z31Do-DLcxqrzyfiBuyLM43BFbllZjZXznxqTRO_jmP34N0xf8g856hW0s9P76Co9ephIE0rE5jcAeAfhJBvXQVZeSg1XBMWiNktG8Ic";
+        return json_encode(push_notification($fcmMsg, $registrationIDs_chunks, $data_book));
+    }
 
-        $fcmFields = [];
-        $registrationIDs[] = $registrationIDs_chunks;
-        $fcmFields = array(
-            'registration_ids' => $registrationIDs,  // expects an array of ids
-            'priority' => 'high',
-            'notification' => $fcmMsg,
-            'data' => $data_book,
-        );
+    /**
+     * Ends the request with a clear message, for old pages that trusted the browser: they booked,
+     * paid or changed accounts without checking the payment or the owner.
+     */
+    function closed_page($message) {
+        $ci = & get_instance();
+        error_log('[BLOCKED_OLD_PAGE] ' . $ci->router->fetch_class() . '/' . $ci->router->fetch_method());
+        if ($ci->input->is_ajax_request()) {
+            set_status_header(410);
+            header('Content-Type: text/plain; charset=utf-8');
+            exit($message);
+        }
+        show_error($message, 410, 'This page is closed');
+    }
 
-        $headers = array(
-            'Authorization: key=' . $server_key,
-            'Content-Type: application/json'
-        );
+    /**
+     * Sends one push through the same service as the API. Google switched off the old address
+     * (fcm.googleapis.com/fcm/send) that this website used, so nothing arrived.
+     *
+     * Only the fields that the apps read leave the server: some callers hand over a complete
+     * customer or driver row.
+     */
+    function push_notification($message, $device_id, $data = array()) {
+        while (is_array($device_id)) {
+            $device_id = reset($device_id);
+        }
+        if (!is_string($device_id) || $device_id === '') {
+            return null;
+        }
+        $allowed = array('booking_id', 'id', 'type', 'sound_check', 'image', 'status');
+        $clean = array();
+        foreach ((array) $data as $key => $value) {
+            if (is_scalar($value) && in_array(strtolower($key), $allowed, true)) {
+                $clean[$key] = $value;
+            }
+        }
+        $clean['type'] = isset($message['type']) ? $message['type'] : '';
+        $clean['sound_check'] = isset($message['sound_check']) ? $message['sound_check'] : 'false';
 
-        $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, 'https://fcm.googleapis.com/fcm/send');
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($fcmFields));
-        $result = curl_exec($ch);
-        curl_close($ch);
-        return $result;
+        $curl = curl_init();
+        curl_setopt_array($curl, array(
+            CURLOPT_URL => 'https://firebase.alphawizzserver.com/api/send-notification',
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 15,
+            CURLOPT_CUSTOMREQUEST => 'POST',
+            CURLOPT_POSTFIELDS => json_encode(array(
+                'token' => array($device_id),
+                'title' => $message['title'],
+                'body' => $message['body'],
+                'project' => 'ecorider',
+                'data' => $clean,
+                'android' => array(
+                    'channelId' => isset($message['android']['channelId']) ? $message['android']['channelId'] : 'channel_sound_test',
+                    'sound' => isset($message['sound']) ? $message['sound'] : 'test.mp3',
+                ),
+            )),
+            CURLOPT_HTTPHEADER => array('Accept: application/json', 'Content-Type: application/json'),
+        ));
+        $response = curl_exec($curl);
+        if ($response === false) {
+            error_log('Push not sent: ' . curl_error($curl));
+        }
+        curl_close($curl);
+        return $response === false ? null : json_decode($response, true);
     }
 
 ?>

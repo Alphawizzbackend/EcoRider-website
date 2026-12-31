@@ -5,12 +5,49 @@
         {
             parent::__construct();
         }
+        /** An old md5 password is accepted once more: login() then replaces it with a new hash. */
+        private function admin_password_ok($password, $stored)
+        {
+            if (!is_string($password) || $password === '') {
+                return false;
+            }
+            if (is_string($stored) && preg_match('/^[0-9a-f]{32}$/D', $stored)) {
+                return hash_equals($stored, md5($password));
+            }
+            // The second value is the hash of nothing in use: an unknown name takes as long as a wrong password
+            return password_verify($password, $stored ? $stored : '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG') && $stored;
+        }
+
+        private function login_attempt_keys($username)
+        {
+            $ip = $this->input->ip_address();
+            // The name counts together with the address, so nobody else can lock an admin out
+            return array('name' => hash('sha256', 'admin:' . strtolower((string) $username) . '|' . $ip), 'ip' => hash('sha256', 'admin_ip:' . $ip));
+        }
+
+        /** Counts this try. True after 10 wrong tries for one name, or 50 in total, from one address in 15 minutes. */
+        private function too_many_logins($username)
+        {
+            $blocked = false;
+            $limits = array('name' => 10, 'ip' => 50);
+            foreach ($this->login_attempt_keys($username) as $kind => $key) {
+                $limit = $limits[$kind];
+                $count = $this->db->query("SELECT COUNT(*) AS n FROM driver_auth_attempts WHERE attempt_key = ? AND created_at > NOW() - INTERVAL 15 MINUTE", array($key))->row()->n;
+                if ($count >= $limit) {
+                    $blocked = true;
+                } else {
+                    $this->db->query("INSERT INTO driver_auth_attempts (attempt_key, created_at) VALUES (?, NOW())", array($key));
+                }
+            }
+            return $blocked;
+        }
+
         function login($data)
         {
             // grab user input
 
             $username = $data['email'];
-            $password = md5($data['password']);
+            $password = $data['password'];
             $remember = '';
             if (isset($data['rememberme'])) {
                 $remember = $data['rememberme'];
@@ -20,7 +57,23 @@
 
 
             // Run the query
-            $query = $this->db->query("select * from adminlogin where binary username ='$username' and binary password = '$password'");
+            if ($this->too_many_logins($username)) {
+                echo 2;
+                return;
+            }
+            $query = $this->db->query("select * from adminlogin where binary username = ? limit 1", array((string) $username));
+            $admin = $query->row();
+            if (!$this->admin_password_ok($password, $admin ? $admin->password : null)) {
+                echo 1;
+                return;
+            }
+            // A right password is no attempt: forget the tries for this name and take this one back for the address
+            $keys = $this->login_attempt_keys($username);
+            $this->db->query("DELETE FROM driver_auth_attempts WHERE attempt_key = ?", array($keys['name']));
+            $this->db->query("DELETE FROM driver_auth_attempts WHERE attempt_key = ? ORDER BY created_at DESC LIMIT 1", array($keys['ip']));
+            if (password_needs_rehash($admin->password, PASSWORD_DEFAULT)) {
+                $this->db->where('id', $admin->id)->update('adminlogin', array('password' => password_hash($password, PASSWORD_DEFAULT)));
+            }
 
             // Let's check if there are any results
 
@@ -47,6 +100,9 @@
                 foreach ($query->result_array() as $row) {
 
                     $this->session->set_userdata('role-admin', $row['role']);
+                    // kept on the server, for actions that move money (see Admin::add_admin_recharge)
+                    session_regenerate_id(true);
+                    $_SESSION['admin_id'] = (int) $row['id'];
                 }
                 $user1 = $this->session->userdata('role-admin');
 
@@ -83,7 +139,6 @@
             $this->db->where('id', $id);
 
             if ($this->db->update('need_help', $data)) {
-                echo  $this->db->last_query();
                 echo 1;
             } else {
 
@@ -148,25 +203,51 @@
         }
 
 
+        /** True when one of these (table => columns) has an entry of this account. */
+        private function has_history($id, $tables)
+        {
+            foreach ($tables as $table => $columns) {
+                foreach ($columns as $column) {
+                    if ($this->db->query("SELECT 1 FROM $table WHERE $column = ? LIMIT 1", array((string) $id))->num_rows() > 0) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        /** Deletes the personal data and the logins. Rides and payments keep pointing to the row. See the API: Customer_auth_model::close_account(). */
+        private function close_customer($id)
+        {
+            $empty = array_fill_keys(array('mobile', 'email', 'gender', 'dob', 'anniversary_date', 'password', 'new_password', 'rc_number', 'emergency_contact1', 'emergency_contact2', 'emergency_contact1_email', 'emergency_contact2_email', 'address', 'license_number', 'pickupadd', 'device_id', 'user_gcm_code', 'otp', 'user_image', 'license_front_image', 'license_back_image', 'referral_code', 'friends_code', 'latitude', 'longnitute', 'car_no', 'car_model', 'bank_name', 'account_number', 'ifsc_code'), null);
+            $this->db->trans_start();
+            $this->db->where('id', $id)->update('userdetails', $empty + array('username' => 'Deleted user', 'user_status' => 'Deleted', 'is_active' => 0));
+            $this->db->delete('user_address', array('user_id' => $id));
+            $this->db->query("UPDATE customer_sessions SET revoked_at = NOW(), revoke_reason = 'deleted' WHERE customer_id = ? AND revoked_at IS NULL", array($id));
+            $this->db->trans_complete();
+            return $this->db->trans_status() !== false;
+        }
+
         function deleteuser($data)
         {
-
-
-            // $id = $data['id'];
-            $id = $this->uri->segment(3);
-            // print_r($id);
-            $this->db->where('id', $id);
-
-            if ($this->db->delete('userdetails')) {
-
-                echo 1;
-            } else {
-
-                echo 0;
+            $id = (int) $this->uri->segment(3);
+            // The same rule as OPEN_BOOKING_SQL in api/application/models/Ride_rules_model.php
+            $open = "b.status NOT IN ('Cancelled', 'complete') AND IFNULL(b.accept_reject, 0) NOT IN (3, 4)
+                AND NOT (IFNULL(b.accept_reject, 0) IN (0, 5) AND TRIM(IFNULL(b.payment_media, '')) = 'Cash' AND IFNULL(b.pickup_date, '9999-12-31') < CURDATE())";
+            if ($this->db->query("SELECT 1 FROM bookingdetails b WHERE b.user_id = ? AND $open LIMIT 1", array($id))->num_rows() > 0) {
+                return 3;
             }
+            $history = array('bookingdetails' => array('user_id'), 'user_wallet_transactions' => array('user_id'), 'user_transactions' => array('user_id'), 'razorpay_payments' => array('user_id'));
+            $kept = $id > 0 && ($this->has_history($id, $history) || $this->db->query('SELECT 1 FROM userdetails WHERE id = ? AND wallet_amount <> 0', array($id))->num_rows() > 0);
+            if ($kept) {
+                return $this->close_customer($id) ? 2 : 0;
+            }
+            return $this->db->where('id', $id)->delete('userdetails') ? 1 : 0;
         }
         function userinsert($data)
         {
+            $data = $this->without_wallet($data);
+
             $mobile = $data['mobile'];
             $email    = $data['email'];
             $this->db->where('mobile', $mobile);
@@ -177,8 +258,6 @@
                 $data['user_status'] = 'Active';
                 $data['first_order'] = '0';
                 if ($this->db->insert('userdetails', $data)) {
-                    $this->session->set_userdata('username-admin', $data['username']);
-                    $user1 = $this->session->userdata('username-admin');
                     return 1;
                 } else {
                     return 0;
@@ -211,6 +290,17 @@
 
         function edituser($data)
         {
+            $data = $this->without_wallet($data);
+
+            // The old form sends the stored hash back; anything else is a new password
+            $password = isset($data['password']) && is_string($data['password']) ? $data['password'] : '';
+            unset($data['password'], $data['new_password']);
+            $stored = $this->db->query('SELECT password FROM userdetails WHERE id = ?', array((int) $data['id']))->row('password');
+            if ($password !== '' && $password !== $stored) {
+                $this->load->helper('customer_account');
+                customer_set_password($data['id'], $password);
+            }
+
             $id       = $data['id'];
             $username = $data['username'];
             // $dob = $data['dob'];
@@ -249,9 +339,9 @@
             }
 
             if ($this->db->update('bookingdetails', $data)) {
-                $driver = $this->db->query("select * from driver_details where id='" . $data['assigned_for'] . "'")->row();
-                $bookingdetails = $this->db->query("select * from bookingdetails where assigned_for='" . $data['assigned_for'] . "'")->row();
-                $userdetails = $this->db->query("select * from userdetails where username='" . $bookingdetails->username . "'")->row();
+                $driver = $this->db->query("select * from driver_details where id=?", array($data['assigned_for']))->row();
+                $bookingdetails = $this->db->query("select * from bookingdetails where assigned_for=?", array($data['assigned_for']))->row();
+                $userdetails = $this->db->query("select * from userdetails where username=?", array($bookingdetails->username))->row();
 
                 $message = "Thank you for booking Cabs. driver:" . $driver->name . ", Mobile:" . $driver->phone . ". will pick you up at " . $bookingdetails->pickup_time . ". Base Fare:Rs." . $bookingdetails->amount . "  We look forward to having you onboard! Call us on 111 111 1111 for any help. ";
                 $message = urlencode($message);
@@ -731,44 +821,77 @@
             }
         }
 
+        /** 1 changed, 0 not saved, 2 the two new ones differ, 3 wrong current password, 4 too short */
         function updatepass($data)
         {
-            if ($username = $this->session->userdata('username-admin')) {
-                $username = $this->session->userdata('username-admin');
-            } else {
-                $username = $this->input->cookie('username-admin', false);
-            }
-            $pass     = md5($data['password']);
-            $change   = md5($data['change']);
-            $confirma = $data['confirma'];
-            $this->db->where('username', $username);
-            $this->db->where('password', $pass);
-            $query = $this->db->get('adminlogin');
-            if ($query->num_rows == 1) {
-                if ($data['change'] == $data['confirma']) {
-
-                    $value = array(
-                        'password' => $change
-                    );
-                    $this->db->where('username', $username);
-                    if ($this->db->update('adminlogin', $value)) {
-
-                        return 1;
-                    } else {
-
-                        return 0;
-                    }
-                } else {
-                    return 2;
-                    //not e
-                }
-            } else {
+            $admin = $this->db->where('id', isset($_SESSION['admin_id']) ? (int) $_SESSION['admin_id'] : 0)->get('adminlogin')->row();
+            $new = isset($data['change']) ? $data['change'] : '';
+            if (!$admin || !$this->admin_password_ok(isset($data['password']) ? $data['password'] : '', $admin->password)) {
                 return 3;
-                //current pas no
             }
+            if (!isset($data['confirma']) || $new !== $data['confirma']) {
+                return 2;
+            }
+            if (!is_string($new) || strlen($new) < 8 || strlen($new) > 72) {
+                return 4;
+            }
+            return $this->db->where('id', $admin->id)->update('adminlogin', array('password' => password_hash($new, PASSWORD_DEFAULT))) ? 1 : 0;
         }
+        /**
+         * Removes wallet fields from posted driver data. Column names are not case-sensitive in
+         * MySQL, so every field with "wallet" in its name goes, and so does any odd field name.
+         * A driver balance only changes together with a wallet entry, see admin/driver_wallet_recharge.
+         */
+        private function without_wallet($data)
+        {
+            foreach (array_keys($data) as $field) {
+                if (stripos($field, 'wallet') !== false || !preg_match('/^[A-Za-z0-9_]+$/D', $field)) {
+                    unset($data[$field]);
+                }
+            }
+
+            return $data;
+        }
+        /**
+         * Drivers from the CSV file of the driver export. The password column is not used: a driver logs in
+         * with an OTP and chooses a password there. The balance and the documents never change here.
+         */
+        function import_drivers($path)
+        {
+            $file = fopen($path, 'r');
+            $done = array('added' => 0, 'updated' => 0, 'skipped' => 0);
+            fgetcsv($file, 10000, ',', '"', '\\');
+            while (($row = fgetcsv($file, 10000, ',', '"', '\\')) !== false) {
+                $phone = isset($row[4]) ? trim($row[4]) : '';
+                if (count($row) < 11 || !preg_match('/^[0-9]{10}$/D', $phone)) {
+                    $done['skipped']++;
+                    continue;
+                }
+                $car = trim($row[10]) === '' ? null : $this->db->query('SELECT id FROM car_categories WHERE car_type LIKE ? LIMIT 1', array('%' . trim($row[10]) . '%'))->row();
+                $driver = array('name' => $row[1], 'user_name' => $row[2], 'email' => trim($row[5]), 'car_no' => $row[6], 'license_no' => $row[7], 'insurance_no' => $row[9], 'car_type' => $row[10]);
+                if ($car) {
+                    $driver['car_type_id'] = $car->id;
+                }
+                $same = $this->db->query('SELECT id FROM driver_details WHERE phone = ?', array($phone))->result();
+                if (count($same) > 1) {
+                    $done['skipped']++; // two accounts with this number: change them by hand
+                } elseif ($same) {
+                    $this->db->where('id', $same[0]->id)->update('driver_details', $driver);
+                    $done['updated']++;
+                } else {
+                    $this->db->insert('driver_details', $driver + array('phone' => $phone, 'wallet_amount' => 0, 'user_status' => 'Active', 'is_active' => 0, 'profile_status' => 0,
+                        'aadhar_card_f' => '', 'aadhar_card_b' => '', 'bank_name' => '', 'account_number' => '', 'user_image' => ''));
+                    $done['added']++;
+                }
+            }
+            fclose($file);
+            return $done;
+        }
+
         function driveradd($data)
         {
+            $data = $this->without_wallet($data);
+            $data['wallet_amount'] = 0;
 
 
             $phone = $data['phone'];
@@ -794,6 +917,7 @@
         }
         function updatedriver($data)
         {
+            $data = $this->without_wallet($data);
 
             $id = $data['id'];
 
@@ -972,23 +1096,15 @@
 
 
 
+        /** 1 deleted, 2 kept because rides or money entries point to this driver */
         function deletedriver($data, $id)
         {
-
-
-
-            //$id = $this->uri->segment(3);
-            // print_r($id);die();
-
-            $this->db->where('id', $id);
-
-            if ($this->db->delete('driver_details')) {
-
-                return 1;
-            } else {
-
-                return 0;
+            $id = (int) $id;
+            $history = array('bookingdetails' => array('driver_id', 'assigned_for'), 'wallet_transaction' => array('driver_id'), 'send_widraw' => array('driver_id'), 'last_transation' => array('driver_id'));
+            if ($this->has_history($id, $history) || $this->db->query('SELECT 1 FROM driver_details WHERE id = ? AND wallet_amount <> 0', array($id))->num_rows() > 0) {
+                return 2;
             }
+            return $this->db->where('id', $id)->delete('driver_details') ? 1 : 0;
         }
         function deleteinc($data)
         {
@@ -1255,6 +1371,11 @@
 
             $id = $data['rolename'];
 
+            $users = $this->db->where('role', $id)->count_all_results('adminlogin');
+            if ($users > 0) {
+                return 'Not removed: ' . $users . ($users == 1 ? ' user has' : ' users have') . ' this role. Give them another role first.';
+            }
+
             $this->db->where('rolename', $id);
 
             if ($this->db->delete('role')) {
@@ -1271,7 +1392,7 @@
             $role = $data['role_id'];
 
             $role_permission = $data['page_id'];
-            $selects         = $this->db->query("select * from role_permission where role_id ='$role' ");
+            $selects         = $this->db->query("select * from role_permission where role_id = ?", array($role));
             if ($selects->num_rows == 0) {
                 $user_countries = array(
                     'role_id' => $role,
@@ -1332,12 +1453,28 @@
                 return 0;
             }
         }
+        /** The fields of the staff account form. Only an admin may create or change an admin account. */
+        private function backend_user_fields($data, $id = 0)
+        {
+            if ($this->session->userdata('role-admin') != 'admin') {
+                $old = $id ? $this->db->where('id', $id)->get('adminlogin')->row() : null;
+                if ((isset($data['role']) && strtolower(trim($data['role'])) == 'admin') || ($old && $old->role == 'admin')) {
+                    return array();
+                }
+            }
+            return array_intersect_key($data, array_flip(array('username', 'email', 'password', 'role', 'gender', 'mobile')));
+        }
+
         function user_backend_insert($data)
         {
 
             $username         = $data['username'];
             $email            = $data['email'];
-            $data['password'] = md5($data['password']);
+            $data = $this->backend_user_fields($data);
+            if (!$data || empty($data['password']) || strlen($data['password']) < 8 || strlen($data['password']) > 72) {
+                return 5;
+            }
+            $data['password'] = password_hash($data['password'], PASSWORD_DEFAULT);
             $this->db->where('username', $username);
             $query    = $this->db->get('adminlogin');
             $rolename = $data['role'];
@@ -1357,8 +1494,8 @@
                             $this->db->set('rolename', $rolename);
 
                             $this->db->insert('role');
-                            return 1;
                         }
+                        return 1;
                     } else {
                         return 0;
                     }
@@ -1371,8 +1508,16 @@
         }
         function edit_backend_user($data)
         {
-            $email = $data['email'];
-            $id    = $data['id'];
+            $id    = (int) $data['id'];
+            $data  = $this->backend_user_fields($data, $id);
+            if (!empty($data['password'])) {
+                $data['password'] = password_hash($data['password'], PASSWORD_DEFAULT);
+            } else {
+                unset($data['password']);
+            }
+            if (!$data) {
+                return 0;
+            }
 
             $this->db->where('id', $id);
             if ($this->db->update('adminlogin', $data)) {
@@ -1592,7 +1737,7 @@
 
             //  $title = $data['title'];
             $this->db->where('id', $id);
-            if ($this->db->update('License', $data)) {
+            if ($this->db->update('license', $data)) {
                 // echo $this->db->last_query();die;
                 return 1;
             } else {
@@ -2066,9 +2211,9 @@
         function book_admin($data)
         {
             if ($data['username'] == 'add_new') {
-                $cust_username = $this->db->query("select username from userdetails where username='" . $data['cust_username'] . "'")->row('username');
-                $mobile = $this->db->query("select mobile from userdetails where mobile='" . $data['cust_mobile_no'] . "'")->row('mobile');
-                $email = $this->db->query("select username from userdetails where email='" . $data['cust_email'] . "'")->row('email');
+                $cust_username = $this->db->query("select username from userdetails where username=?", array($data['cust_username']))->row('username');
+                $mobile = $this->db->query("select mobile from userdetails where mobile=?", array($data['cust_mobile_no']))->row('mobile');
+                $email = $this->db->query("select email from userdetails where email=?", array($data['cust_email']))->row('email');
                 if ($cust_username) {
                     return 4;
                 }
@@ -2080,7 +2225,7 @@
                 }
                 $cust_data = array(
                     'username'      => $data['cust_username'],
-                    'password'      => 123456,
+                    'password'      => null, // the customer logs in with an OTP and can choose a password there
                     'mobile'        => $data['cust_mobile_no'],
                     'email'         => $data['cust_email'],
                     'wallet_amount' => 0,
@@ -2960,6 +3105,7 @@
         d.user_name as driver_name,
         d.phone as driver_mob,
         d.email as driver_email,
+        d.is_verified as driver_verified,
         u.username as cust_username,
         u.mobile as user_mob,
         u.email as user_mail
@@ -3138,7 +3284,7 @@
             }
 
             if (!empty($filter)) {
-                $this->db->where($filter);
+                $this->db->where(preg_replace('/\s+and\s*$/i', '', $filter), null, false);
             }
 
             $this->db->group_by('wallet_transaction.driver_id');
@@ -3322,7 +3468,7 @@
             // where   bookingdetails.accept_reject ='3' and bookingdetails.assigned_for =$param";
 
 
-            $sql = "Select driver_details.*,driver_details.id as driver_id,bookingdetails.*,bookingdetails.id as booking_id from  bookingdetails  join driver_details on driver_details.id =bookingdetails.assigned_for  where  " . $filter . "    bookingdetails.accept_reject='3' GROUP BY bookingdetails.assigned_for order by bookingdetails.id desc";
+            $sql = "Select driver_details.*,bookingdetails.*,bookingdetails.id as booking_id,driver_details.id as driver_id from  bookingdetails  join driver_details on driver_details.id =bookingdetails.assigned_for  where  " . $filter . "    bookingdetails.accept_reject='3' GROUP BY bookingdetails.assigned_for order by bookingdetails.id desc";
 
             // $sql = "Select sum(bookingdetails.paid_amount) as full_amount,count(bookingdetails.id) as booking_id,bookingdetails.*,driver_details.* from  bookingdetails  join driver_details on driver_details.id =bookingdetails.assigned_for
             // where  ".$filter."   bookingdetails.transaction!='Cash' and  bookingdetails.accept_reject='3' Group By driver_details.id";
@@ -3449,33 +3595,7 @@
 
         function send_notification_new($fcmMsg, $registrationIDs_chunks, $data_book)
         {
-
-
-            $fcmFields = [];
-            $registrationIDs[] = $registrationIDs_chunks;
-            $fcmFields = array(
-                'registration_ids' => $registrationIDs,  // expects an array of ids
-                'priority' => 'high',
-                'notification' => $fcmMsg,
-                'data' => $data_book,
-            );
-            $server_key = "AAAA8KDQ2Nw:APA91bFUpiNEXqjM7FJdsKbgJpTFktya-CjFMZ3r-YcWiCTQDZQ_-By0mLj6-pdtKbsfZJwjElZFLkhAyHC5BXVp22B3ajU0KLgwSj6ZQ7QQQKcUPIz6CI4b9DCTTnNgp3h4UGEpaXV8";
-            $headers = array(
-                'Authorization: key=' . $server_key,
-                'Content-Type: application/json'
-            );
-
-            $ch = curl_init();
-            curl_setopt($ch, CURLOPT_URL, 'https://fcm.googleapis.com/fcm/send');
-            curl_setopt($ch, CURLOPT_POST, true);
-            curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($fcmFields));
-            $result = curl_exec($ch);
-
-            curl_close($ch);
-            return $fcmFields;
+            return push_notification($fcmMsg, $registrationIDs_chunks, $data_book);
         }
 
 

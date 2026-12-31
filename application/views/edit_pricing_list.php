@@ -117,13 +117,13 @@ else{
     <div class="container-fluid">
         <div class="row page-titles">
             <div class="col-md-5 align-self-center">
-                <h3 class="text-themecolor"> Edit Price</h3>
+                <h3 class="text-themecolor">Edit pricing</h3>
             </div>
             <div class="col-md-7 align-self-center">
                 <ol class="breadcrumb">
-                    <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                    <li class="breadcrumb-item">Price</li>
-                    <li class="breadcrumb-item active">Edit Price</li>
+                    <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                    <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/pricing">Pricing</a></li>
+                    <li class="breadcrumb-item active">Edit</li>
                 </ol>
             </div>
             <div class="">
@@ -233,15 +233,15 @@ else{
                                                     $idField = 'id';
                                                     $urls = base_url('admin/updateStatus1');
 
-                                                    if ($car_dtls->status == '1') {
+                                                    if (isset($car_dtls->status) && $car_dtls->status == '1') {
                                                         $succ_msg = "Deactivated";
                                                     ?>
-                                                        <a class="btn btn-primary waves-effect" href="javascript:void(0);" onclick="sweetalert('<?= $car_dtls->id ?>','<?= $car_dtls->status ?>','<?= $urls ?>', '<?= $table ?>',' <?= $field ?>', '<?= $succ_msg ?>', '<?= $idField ?>');" title="Active">Active</a>
+                                                        <a class="btn btn-primary waves-effect" href="javascript:void(0);" onclick="sweetalert('<?= $car_dtls->id ?>','<?= isset($car_dtls->status) ? $car_dtls->status : '' ?>','<?= $urls ?>', '<?= $table ?>',' <?= $field ?>', '<?= $succ_msg ?>', '<?= $idField ?>');" title="Active">Active</a>
                                                     <?php   } else {
                                                         $succ_msg = 'Activated';
                                                     ?>
 
-                                                        <a class="btn btn-danger waves-effect" href="javascript:void(0);" onclick="sweetalert('<?= $car_dtls->id ?>','<?= $car_dtls->status ?>','<?= $urls ?>', '<?= $table ?>',' <?= $field ?>', '<?= $succ_msg ?>', '<?= $idField ?>');" title="Deactive">Deactive</a>
+                                                        <a class="btn btn-danger waves-effect" href="javascript:void(0);" onclick="sweetalert('<?= $car_dtls->id ?>','<?= isset($car_dtls->status) ? $car_dtls->status : '' ?>','<?= $urls ?>', '<?= $table ?>',' <?= $field ?>', '<?= $succ_msg ?>', '<?= $idField ?>');" title="Deactive">Deactive</a>
                                                     <?php   }
                                                     ?>
                                                 </td> -->
@@ -252,9 +252,7 @@ else{
                                                 		</td>  -->
 
                                                         <td class="center">
-                                        <a title="Update" href="#" class="showForm" data-id="<?php echo $car_dtls->id; ?>">
-                                            <i class="fa fa-pencil-square-o"></i>
-                                        </a>&nbsp;&nbsp;
+                                        <a title="Update" href="#" class="showForm btn btn-sm" data-id="<?php echo $car_dtls->id; ?>"><i class="fa-solid fa-pen"></i> Edit</a>
                                                     </td>
                                             </tr>
                                         <?php }
@@ -573,7 +571,6 @@ window.test12 = function(e) {
 </style>
 
 
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script>
     $(document).ready(function() {
         $('.showForm').click(function() {

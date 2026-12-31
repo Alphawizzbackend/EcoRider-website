@@ -7,7 +7,7 @@
 <!-- ============================================================== -->
 <div class="row page-titles">
    <div class="col-md-5 align-self-center">
-      <h3 class="text-themecolor">Change Password</h3>
+      <h3 class="text-themecolor">Change password</h3>
    </div>
    
    <div class="">
@@ -44,17 +44,17 @@
 						 <input class="form-control regcom paste-copy" name="password" id="password" type="password">
 						</div>
 						<div class="form-group">
-						<label>Change password</label>
+						<label>New Password</label>
 						<input class="form-control regcom paste-copy"  name="change" id="change" type="password">
 						</div>
 						<div class="form-group">
-						<label>Confirm password</label>
+						<label>Confirm Password</label>
 						<input class="form-control regcom paste-copy"  name="confirma" id="confirma" type="password">
 						</div>
 
 
-						<button type="reset" class="btn btn-primary">Reset </button>
 						<input type="button" class="btn btn-primary" value="Submit "  name="Save" id="change-pass">
+						<button type="reset" class="btn btn-primary">Reset </button>
 
 						</div>
 						</form>
@@ -117,18 +117,21 @@ $(document).ready(function(){
 					console.log(password);
 					if(password == 1){
 
-						$(".c-pass").html('<p class="success">Password change successfully</p>');
+						$(".c-pass").show().html('<p class="success">Password changed successfully</p>');
 						setTimeout(function(){location.reload(); }, 3000);
 
 					}else if(password == 2){
-						$(".c-pass").html('<p class="error">Newpassword and confirm password are not correct</p>');
+						$(".c-pass").show().html('<p class="error">New password and confirm password do not match</p>');
 						setTimeout(function(){$(".c-pass").hide(); }, 3000);
 					}
 					else if(password == 3){
-						$(".c-pass").html('<p class="error">Current Password not correct</p>');
+						$(".c-pass").show().html('<p class="error">Current password is not correct</p>');
+						setTimeout(function(){$(".c-pass").hide(); }, 3000);
+					}else if(password == 4){
+						$(".c-pass").show().html('<p class="error">The new password must have at least 8 characters</p>');
 						setTimeout(function(){$(".c-pass").hide(); }, 3000);
 					}else{
-						$(".c-pass").html('<p class="error">Fail to update</p>');
+						$(".c-pass").show().html('<p class="error">Failed to update</p>');
 						setTimeout(function(){$(".c-pass").hide(); }, 3000);
 					}
 				}

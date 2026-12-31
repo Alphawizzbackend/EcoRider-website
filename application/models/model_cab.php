@@ -7,83 +7,6 @@ function __construct() {
 parent::__construct();
 
 }
-//forgot password start
- function forgetpassword($email){
-
-	 $this->db->where('email',$email);
-     $query=$this->db->get('userdetails');		
-     $query=$query->row();
-
-     $settings = $this->db->get('settings')->row(); 
-     
-      
-
-     if(count($query)>0) { 
-
-       $username=$query->username;
-       $from_email=$settings->email;          
-       $this->load->helper('string');
-       $rand_pwd= random_string('alnum', 8);
-       $password=array('password'=>md5($rand_pwd));                 
-       $this->db->where('email',$email);
-       $query=$this->db->update('userdetails',$password);         
-           if($query)
-           {
-			   /*$configs = array(
-					'protocol'=>'smtp',
-					'smtp_host'=>$settings->smtp_host,
-					'smtp_user'=>$settings->smtp_username,
-					'smtp_pass'=>$settings->smtp_password,
-					'smtp_port'=>'587'
-					); 
-					           
-            $this->load->library('email');
-        	$this->email->initialize($configs);
-           	$this->email->set_header('MIME-Version', '1.0; charset=utf-8'); //must add this line
-            $this->email->set_header('Content-type', 'text/html'); //must add this line 
-            $this->email->from($from_email, $username);
-            $this->email->to($email);
-            $this->email->subject('Forget Password');*/
-            // $this->email->message('New Password is '.$rand_pwd.' ');
-    $msg = '<div style="width:660px; height:400px; margin:0 auto; background:#F7941E; padding:20px 20px 20px 20px; font-family: Century Gothic,Verdana,Geneva,sans-serif; border:solid #de851b 1px;">
-	
-    <div style="width:100%; float:left; padding:0 0 10px 0;">
-     
-    <div style="width:350px; float:left; padding:25px 0 0 0; text-align:center; font-size:18px; "> Forgot Password </div>
-     </div>
-     <div style="background:#fff;  float:left; width:96.3%;   border-top-right-radius: 8px; border-top-left-radius: 8px; padding:15px 12px 0 12px;  ">
-    		<div style="width:100%; padding:10px 0 10px 0; float:left; color:#666261; font-size:14px; text-align:center;">Thank you for choosing our service. We are happy to serve you!!!</div>
-                 <div style="width:100%; float:left; padding:15px 0 15px 0; border-bottom:solid #cdcdcd 1px; border-top:solid #cdcdcd 1px;"> 
-                 <div style="width:100%; float:left; font-size:14px; text-align:center;">Your Call MY Cab new Password is '.$rand_pwd.'</div>
-            </div>
-        </div></div>
-        <div style="background:#fff;  float:left; width:96.3%;    border-bottom-right-radius: 8px; border-bottom-left-radius: 8px; padding:20px 12px 20px 12px;  "></div>
-          </div>';
-          //$this->email->message($msg);
-
-          $res = $this->send_mail($email,$username,$settings->smtp_username,'Forget Password',$msg);
-        
-           if($res=='success') { 
-
-              return "EmailSend";
-              }
-              else
-              {
-              return "error";
-              }
-
-             }
-       }
-       else
-       {
-           return "EmailNotExist";
-       }
-       // echo $this->email->print_debugger();
-
-    } 	
-
-   
-//forgot password end
 
 
 
@@ -223,7 +146,7 @@ function cmc_sms($mob_no,$msg)
 
 					   $data['user_status'] = 'Active';
 
-					   $data['password'] =md5($data['password']);
+					   $data['password'] =password_hash((string) $data['password'], PASSWORD_DEFAULT);
 
 					   if($this->db->insert('userdetails',$data))
 
@@ -341,7 +264,7 @@ function cmc_sms($mob_no,$msg)
 
 							'email'=>$data['email'],
 
-							'password'=>$data['password']
+							'password'=>password_hash((string) $data['password'], PASSWORD_DEFAULT)
 
 							);
 
@@ -533,7 +456,7 @@ function cmc_sms($mob_no,$msg)
 
 					   $data['user_status'] = 'Active';
 
-					   $data['password'] =md5($data['password']);
+					   $data['password'] =password_hash((string) $data['password'], PASSWORD_DEFAULT);
 
 					   if($this->db->insert('userdetails',$data))
 
@@ -651,7 +574,7 @@ function cmc_sms($mob_no,$msg)
 
 							'email'=>$data['email'],
 
-							'password'=>$data['password']
+							'password'=>password_hash((string) $data['password'], PASSWORD_DEFAULT)
 
 							);
 
@@ -713,7 +636,8 @@ function cmc_sms($mob_no,$msg)
 
 function sign_up($data)
 {  
-	unset($data['sign_show']);
+	// Only the fields of the form, so that nobody can choose a wallet balance or a status
+	$data = array_intersect_key($data, array_flip(array('username', 'email', 'mobile', 'password', 'type')));
 	$username 	= $data['username'];
 	$email 		= $data['email'];
 	$mobile 	=  $data['mobile'];
@@ -769,15 +693,18 @@ function sign_up($data)
 									}							 
 								}
 							echo "verify";
+							$data['password'] =password_hash((string) $data['password'], PASSWORD_DEFAULT); // the session is a cookie
 							$this->session->set_userdata('last_reg_details',json_encode($data));
 
 							}else
 							{
 							   $data['user_status'] = 'Active';
-							   $data['password'] =md5($data['password']);
+							   $data['password'] =password_hash((string) $data['password'], PASSWORD_DEFAULT);
 							   if($this->db->insert('userdetails',$data))
 								 {
+									$new_id = $this->db->insert_id();
 									$this->session->set_userdata('username',$data['mobile']);
+									customer_session_start($this->db->query('SELECT * FROM userdetails WHERE id = ?', array($new_id))->row());
 									$this->session->set_userdata('type',$data['type']);
 									$this->session->set_userdata('name',$data['username']);
 									$user1 = $this->session->userdata('username');
@@ -855,7 +782,7 @@ function sign_up($data)
 							  echo "verify";
 						  }
 						  else{			  	
-							   $data['password'] =md5($data['password']);
+							   $data['password'] =password_hash((string) $data['password'], PASSWORD_DEFAULT);
 								$datas = array( 
 									'user_status'=>'Active',
 									'user_name'=>$data['username'],
@@ -898,7 +825,7 @@ function sign_up($data)
 		}
 		function selected_cartype($data){
 			
-			$query1 = $this->db->query("select * from driver_details where user_name ='$data'");
+			$query1 = $this->db->query('select * from driver_details where user_name = ?', array((string) $data));
 			return $row3 = $query1->row();
 			// $cartype=$row3->car_type;
 		}
@@ -907,46 +834,41 @@ function sign_up($data)
 		{
 			    unset($data['log_show']);
 				$username = $data['username'];
-				$password = md5($data['password']);
-				$remember='';
-				if(isset($data['rememberme'])){
-					$remember = $data['rememberme'];
-				}
-				// Prep the query
-			   if($data["user"]=='user')
+				$password = isset($data['password']) && is_string($data['password']) ? $data['password'] : '';
+				$username = is_string($username) ? $username : '';
+				$type = isset($data['user']) && $data['user'] == 'user' ? 'user' : 'driver';
+				$by_login = customer_try_allowed('login:' . strtolower(trim($username)));
+				$by_ip = customer_try_allowed('wrong_ip:' . $this->input->ip_address(), 100);
+				$rows = array();
+				if($by_login && $by_ip && $type=='user')
 				{
-					$query = $this->db->query("select * from userdetails where binary username ='$username' and binary password = '$password' and user_status='Active'");
-				}else{
-			
-					$password1=md5($data['password']);
-					$query = $this->db->query("select * from driver_details where binary user_name ='$username' and binary password = '$password1' ");
-				
+					$found = $this->db->query("select * from userdetails where binary username = ? and user_status='Active' and is_active = 1 limit 20", array($username))->result();
+					foreach($found ? $found : array((object) array('password' => '')) as $row){
+						if(customer_password_matches($password, $row->password)){
+							$rows[] = $row;
+						}
+					}
+				}else if($by_login && $by_ip){
+					$rows = array(); // drivers log in in the driver app: with an OTP, or with email and password
 				}
 				// Let's check if there are any results
-				if($query->num_rows == 1)
-				{ 
-					if($remember=='on' && $remember!=''){
-						$cookie = array(
-								'name'   => 'username',
-								'value'  => $username,
-								'expire' => 86500
-							);
-						$this->input->set_cookie($cookie);
-						$this->input->cookie('username', false);    
+				if(count($rows) == 1)
+				{
+					customer_tries_clear('login:' . strtolower(trim($username)));
+					$result = $rows[0];
+					$name = $type=='user' ? $result->username : $result->name;
+					if($type=='user'){
+						customer_session_start($result);
 					}
-					$result = $query->row();
-					$this->session->set_userdata('username',$data['username']);
-					$this->session->set_userdata('type',$data["user"]);
-					$username=$this->session->set_userdata('name',$result->name);
-					$user = $this->session->userdata('username');
-					$type = $this->session->userdata('type');
+					$this->session->set_userdata('username',$username);
+					$this->session->set_userdata('type',$type);
+					$this->session->set_userdata('name',$name);
 					//return $row;
 					if($type=="user"){
-							echo $result->name;	
+							echo htmlspecialchars($name, ENT_QUOTES);
 						}else
 						{
 							$this->session->set_userdata('driver_id',$result->id);
-							$driver_info = $query->row();
 							$insert_login_data = array(
 								'status' 	=> '0',
 								'is_online' => '1',
@@ -1546,13 +1468,16 @@ echo 0;
 			$username = $this->session->userdata('username');
 			$type= $this->session->userdata('type');
 			if($type =="user"){
-				 $this->db->where('username', $username);
-				if($this->db->update('userdetails',$data)){
+				$customer = customer_session_row();
+				$data = array_intersect_key($data, array_flip(array('gender', 'car_no')));
+				if($customer && $data && $this->db->where('id', $customer->id)->update('userdetails',$data)){
 				echo 1;
 
 				}else{
 					echo 0;
 				}
+			}else if($type !='driver' || !$username){
+				echo 0; // not logged in
 			}else{
 					 $datas = array(
 						'user_name'=>$data['username'],
@@ -2207,139 +2132,12 @@ function rating($data){
 }
 
 function update_change($data){
-
-	
-
-	//print_r($data);
-
-		 if($username = $this->session->userdata('username')){
-
-		$username = $this->session->userdata('username');
-
-		}else{
-
-		$username = $this->input->cookie('username', false);
-
-		}
-
-		$type = $this->session->userdata('type');
-
-		
-
-		$select_data = "*"; 
-
-		if($type =="user"){
-
-				$where_data = array(	// ----------------Array for check data exist ot not
-
-				'username'     => $username,
-
-				'password'     => md5($data['current'])
-
-			);
-
-			
-
-			$table = "userdetails";  //------------ Select table
-
-			$update_data = array(
-
-				'password'     => md5($data['newpass'])
-
-			);
-
-			
-
-			$where_datas = array(
-
-				'username'     => $username
-
-			);
-
-		}else{
-
-				$where_data = array(	// ----------------Array for check data exist ot not
-
-				'user_name'     => $username,
-
-				'password'     => $data['current']
-
-			);
-
-			
-
-			$table = "driver_details";  //------------ Select table
-
-			$update_data = array(
-
-				'password'     => $data['newpass']
-
-			);
-
-			
-
-			$where_datas = array(
-
-				'user_name'     => $username
-
-			);
-
-		}
-
-		
-
-		$result = $this->get_table_where( $select_data, $where_data, $table );
-
-		
-
-	if( count($result) == 1)
-
-	
-
-{
-
-	
-
-
-
-if($data['newpass'] == $data['confirmpass'])
-
-{
-
-	
-
-	
-
-	
-
-		
-
-		
-
-	$s =	$this->update_table_where( $update_data, $where_datas, $table);
-
-
-
-
-
-	echo 2;
-
-
-
-}else{
-
-	echo 0;
-
-}
-
-
-
-}else{
-
-	echo 3;
-
-}
-
+	$result = $this->changepassword(array(
+		'old_pass'  => isset($data['current']) ? $data['current'] : '',
+		'passwords' => isset($data['newpass']) ? $data['newpass'] : '',
+		'cpassword' => isset($data['confirmpass']) ? $data['confirmpass'] : '',
+	));
+	echo $result === 1 ? 2 : ($result === 3 ? 3 : 0);
 }
 
  function update_table_where( $update_data, $where_datas, $table){	
@@ -2698,48 +2496,14 @@ function promocode($data)
 }
 
 function update_address($data){
-
-    
-
-        if($username = $this->session->userdata('username')){
-
-        $username = $this->session->userdata('username');
-
-        }else{
-
-        $username = $this->input->cookie('username', false);
-
-        }
-
-        
-
-        $this->db->where('username', $username);
-
-        
-
-    if($this->db->update('userdetails',$data))
-
-    
-
-{
-
-    
-
-echo 1;
-
+	$customer = customer_session_row();
+	$pickupadd = isset($data['pickupadd']) && is_string($data['pickupadd']) ? $data['pickupadd'] : '';
+	if($customer && $this->db->where('id', $customer->id)->update('userdetails', array('pickupadd' => $pickupadd))) {
+		echo 1;
+	} else {
+		echo 0;
+	}
 }
-
-else{
-
-    
-
-echo 0;
-
-}
-
-}
-
-
 
 	function update_otp($data){
 
@@ -2757,9 +2521,9 @@ echo 0;
 				$datails_arr['name']=$datails_arr['username'];
 				$datails_arr['username']=$datails_arr['mobile'];
 				$datails_arr['user_status'] = 'Active';
-				$datails_arr['password']=md5($datails_arr['password']);
 				if($this->db->insert('userdetails',$datails_arr))
 				{
+					 customer_session_start($this->db->query('SELECT * FROM userdetails WHERE id = ?', array($this->db->insert_id()))->row());
 					 $this->session->set_userdata('username',$datails_arr['mobile']);
 					 $this->session->set_userdata('name',$datails_arr['name']);
 					 $this->session->set_userdata('type',$datails_arr['type']);
@@ -2823,7 +2587,7 @@ function update_resend_otp($data){
 
 	 
 
- $this->db->where('username', $username);
+ $this->db->where('user_id', (int) $this->session->userdata('customer_id'));
 
  $this->db->where('status', 'Booking');
 
@@ -2851,7 +2615,7 @@ function record_count() {
 
 	 
 
- $this->db->where('username', $username);
+ $this->db->where('user_id', (int) $this->session->userdata('customer_id'));
 
  $this->db->where('status', 'Booking');
 
@@ -2877,7 +2641,7 @@ $query = $this->db->get('bookingdetails');
 
         }
 
-         $this->db->where('username', $username);
+         $this->db->where('user_id', (int) $this->session->userdata('customer_id'));
 
         $this->db->where('status', 'Booking');  
 
@@ -2945,7 +2709,7 @@ $query = $this->db->get('bookingdetails');
 
  }
 
- $this->db->where('username', $username);
+ $this->db->where('user_id', (int) $this->session->userdata('customer_id'));
 
  
 
@@ -2973,7 +2737,8 @@ $query = $this->db->get('bookingdetails');
 
 	  {		 $this->db->select('*, username as user_name, mobile as phone');
 
-		   $this->db->where('username', $username);
+		   // Several customers can have the same name
+		   $this->db->where('id', (int) $this->session->userdata('customer_id'));
 
 		   $query = $this->db->get('userdetails');
 
@@ -3001,7 +2766,7 @@ $query = $this->db->get('bookingdetails');
 
 	  {		 $this->db->select('*');
 
-		   $this->db->where('username', $username);
+		   $this->db->where('user_id', (int) $this->session->userdata('customer_id'));
 
 		    // $this->db->where('item_status', 'Pending');
 
@@ -3046,7 +2811,7 @@ $query = $this->db->get('bookingdetails');
 
   
 
-		   $this->db->where('username', $username);
+		   $this->db->where('user_id', (int) $this->session->userdata('customer_id'));
 
 		  $this->db->where('status', 'Processing');
 
@@ -3088,7 +2853,7 @@ $this->db->where('status', 'Processing');
 		if($type=='user')
 			{		 
 				$this->db->select('*');
-				$this->db->where('username', $username);
+				$this->db->where('user_id', (int) $this->session->userdata('customer_id'));
 				$this->db->where('pickup_date', $dates);
 				$this->db->where('status ', 'Complete'); 
 				$query = $this->db->get('bookingdetails');
@@ -3112,7 +2877,7 @@ $this->db->where('status', 'Processing');
   if($type=='user')
 
 	  {		 $this->db->select('*');
-			$this->db->where('username', $username);
+			$this->db->where('user_id', (int) $this->session->userdata('customer_id'));
 			$this->db->where('pickup_date', $dates);
 			$this->db->where('item_status', 'Completed');
 			$query = $this->db->get('bookingdetails');
@@ -3160,7 +2925,7 @@ $this->db->where('status', 'Processing');
 
   }
 
-         $this->db->where('username', $username);
+         $this->db->where('user_id', (int) $this->session->userdata('customer_id'));
 
 
 
@@ -3205,304 +2970,6 @@ $this->db->where('status', 'Processing');
 
 
    }
-
-   function update_reset_pass($data){
-
-	
-
-	     $scomunicatn = $data['communictn'];
-
-		 
-
-		 if($data['type']=='user'){
-
-		 if($scomunicatn =='sms'){
-
-	
-
-	     $smobile = $data['email'];
-
-	       
-
-	         $query1 = $this->db->query("select * from userdetails where mobile ='$smobile'");
-
-			  if ($query1->num_rows() =='1'){
-
-			$row3 = $query1->row('userdetails');
-
-	
-
-	$username=$row3->username;
-
-	$password = mt_rand(100000,999999); 
-
-	 
-
-	$code = $password;
-
-     $sms="Your new password is ".$code."Please change your password next time you log in. ";
-
-       $data1=array('password'=>md5($password));
-
-	   $this->db->where('mobile',$smobile);
-
-	if($this->db->update('userdetails',$data1)){	
-
-	  
-
-	
-
-		$this->Model_cab->cmc_sms($smobile,$sms);
-
-		
-
-		echo 4;
-
-	}else{
-
-		echo 2;
-
-		}}else{
-
-				  echo 1;
-
-			  }
-
-		 }else{
-
-			 
-
-			 
-
-			 $sub="Password Recovery";
-
-	     $smobile = $data['email'];
-
-		  $query3 = $this->db->query(" SELECT * FROM `settings` order by id DESC ");
-
-	$row3 = $query3->row('settings');
-
-	$from= $row3->smtp_username;
-
-		
-
-		 $name=$row3->title;
-
-	       
-
-	         $query1 = $this->db->query("select * from userdetails where email ='$smobile'");
-
-			  if ($query1->num_rows() =='1'){
-
-			$row3 = $query1->row('userdetails');
-
-	
-
-	$username=$row3->username;
-
-	$password = mt_rand(100000,999999); 
-
-	 
-
-	$code = $password;
-
-     $sms="Your new password is ".$code." Please change your password next time you log in. ";
-
-      	 $data1=array('password'=>md5($password));
-
-	   $this->db->where('email',$smobile);
-
-	if($this->db->update('userdetails',$data1)){	
-
-	   $this->Model_cab->send_mail($from,$name,$smobile,$sub,$sms);
-
-		echo 3;
-
-	}else{
-
-		echo 2;
-
-		}}else{
-
-				  echo 0;
-
-			  }
- 
-		 }
-
-		 }else{
-
-			 
-
-			if($scomunicatn =='sms'){
-
-	
-
-	     $smobile = $data['email'];
-
-	       
-
-	         $query1 = $this->db->query("select * from driver_details where phone ='$smobile'");
-
-			  if ($query1->num_rows() =='1'){
-
-			$row3 = $query1->row('driver_details');
-
-	
-
-	$username=$row3->user_name;
-
-	$password = mt_rand(100000,999999); 
-
-	 
-
-	$code = $password;
-
-     $sms="Your new password is ".$code."Please change your password next time you log in. ";
-
-       $data1=array('password'=>$password);
-
-	   $this->db->where('phone',$smobile);
-
-	if($this->db->update('driver_details',$data1)){	
-
-	  
-
-	
-
-		$this->Model_cab->cmc_sms($smobile,$sms);
-
-		
-
-		echo 4;
-
-	}else{
-
-		echo 2;
-
-		}}else{
-
-				  echo 1;
-
-			  }
-
-		 }else{
-
-			 
-
-			 
-
-			 $sub="Password Recovery";
-
-	     $smobile = $data['email'];
-
-		  $query3 = $this->db->query(" SELECT * FROM `settings` order by id DESC ");
-
-	$row3 = $query3->row('settings');
-
-	$from= $row3->smtp_username;
-
-		
-
-		 $name=$row3->title;
-
-	       
-
-	         $query1 = $this->db->query("select * from driver_details where email ='$smobile'");
-
-			  if ($query1->num_rows() =='1'){
-
-			$row3 = $query1->row('driver_details');
-
-	
-
-	$username=$row3->user_name;
-
-	$password = mt_rand(100000,999999); 
-
-	 
-
-	$code = $password;
-
-     $sms="Your new password is ".$code." Please change your password next time you log in. ";
-
-      	 $data1=array('password'=>$password);
-
-	   $this->db->where('email',$smobile);
-
-	if($this->db->update('driver_details',$data1)){	
-
-	  
-
-	
-
-
-
-     
-
-        
-
-		$this->Model_cab->send_mail($from,$name,$smobile,$sub,$sms);
-
-		echo 3;
-
-	}else{
-
-		echo 2;
-
-		}}else{
-
-				  echo 0;
-
-			  }
-
-  	  
-
-			 
-
-			 
-
-			 
-
-			 
-
-			 
-
-			 
-
-			 
-
-			 
-
-			 
-
-			 
-
-		 } 
-
-			 
-
-			 
-
-		 }
-
-  	 
-
-}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 function update_paypal($data){
 
@@ -3679,6 +3146,12 @@ function update_contact_us_details($data){
 
 	$row3 = $query3->row();
 	$email=$row3->email;
+	foreach (array('email', 'phone', 'name') as $field) {
+		$data[$field] = isset($data[$field]) && is_string($data[$field]) ? htmlspecialchars(str_replace(array("\r", "\n"), ' ', $data[$field]), ENT_QUOTES) : '';
+	}
+	if (!filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
+		return false;
+	}
 	$from = $data['email'];
 
 	$msg ="Contact us";
@@ -3815,10 +3288,10 @@ $string = preg_replace('/\s+/', '', $hour);
    
 
    function fetch_distance( $data){
-		$pick_lng=$data['pick_lng'];
-		$drop_lat=$data['drop_lat'];
-		$pick_lat=$data['pick_lat'];
-		$drop_lng=$data['drop_lng'];
+		$pick_lng=(float) $data['pick_lng'];
+		$drop_lat=(float) $data['drop_lat'];
+		$pick_lat=(float) $data['pick_lat'];
+		$drop_lng=(float) $data['drop_lng'];
 		// return $data."fetch_distance"	;
 		//$results['distance']='10';
 		//	 $results['duration']='120';
@@ -3867,7 +3340,7 @@ $string = preg_replace('/\s+/', '', $hour);
 		$dep_date = strtotime($data['dep_date']);
 		$ret_date = strtotime($data['ret_date']);
 		$datediff = $ret_date - $dep_date;
-		$package = $data['package'];
+		$package = $this->db->escape_str((string) $data['package']);
 		$total_days = floor($datediff / (60 * 60 * 24));
 
 
@@ -3942,7 +3415,7 @@ $string = preg_replace('/\s+/', '', $hour);
 
 		$current_time = $data['shift'];	
 
-		$tran_type = $data['type'];		
+		$tran_type = $this->db->escape_str((string) $data['type']);		
 
 		$select_time = DateTime::createFromFormat('H:i a', $current_time);
 
@@ -4371,73 +3844,47 @@ function cartypess(){
 	}
 
 	
-	    public function changepassword($data,$type,$username) {
-
-         
-
-        $old_psw = md5($data['old_pass']);
-		
-        $password = md5($data['passwords']);
-
-        $cpassword = md5($data['cpassword']);  
-
-       $datas=array('password'=>$password);
-	   if($type=='user')
-	   {
-		   $this->db->select('*');
-		    $this->db->where('username', $username);
-		   $query = $this->db->get('userdetails');
-		   $results = $query->row();
-		    if($results){
-		 if ($old_psw == $results->password) {
-		        if ($password == $cpassword) {
-                $this->db->where('username', $username);
-				if($this->db->update('userdetails',$datas)){
-
-                 return 1;
-                } else {
-                    return 0;
-                }
-            } else {
-                return 2;
-            }
-        } else {
-            return 3;
-			}}
-	   }else{
-		   
-		   $this->db->select('*');
-		   $this->db->where('password', $old_psw);
-		    $this->db->where('user_name', $username);
-		   $query = $this->db->get('driver_details');
-		   $results = $query->row();
-		    if($results){
-		 if ($old_psw == $results->password) {
-		        if ($password == $cpassword) {
-                $this->db->where('user_name', $username);
-				if($this->db->update('driver_details',$datas)){
-
-                 return 1;
-                } else {
-                    return 0;
-                }
-            } else {
-                return 2;
-            }
-        } else {
-            return 3;
-        }
-			}
-	   }
+	/**
+	 * Changes the password of the customer of this session. The current password is needed.
+	 * 1 = changed, 2 = the two new passwords differ, 3 = wrong current password, else the error text.
+	 * Drivers change their password in the driver app.
+	 */
+	public function changepassword($data) {
+		$customer = customer_session_row();
+		if (!$customer) {
+			return 0;
 		}
-		
+		foreach (array('old_pass', 'passwords', 'cpassword') as $field) {
+			$data[$field] = isset($data[$field]) && is_string($data[$field]) ? $data[$field] : '';
+		}
+		if (!customer_try_allowed('current:' . $customer->id)) {
+			return 'Too many wrong attempts. Please try again after 15 minutes.';
+		}
+		if (!customer_password_matches($data['old_pass'], $customer->password)) {
+			return 3;
+		}
+		customer_tries_clear('current:' . $customer->id);
+		if ($data['passwords'] !== $data['cpassword']) {
+			return 2;
+		}
+		$error = $data['passwords'] === $data['old_pass']
+			? 'The new password must be different from the old one.'
+			: customer_password_error($data['passwords'], trim((string) $customer->email));
+		if ($error) {
+			return $error;
+		}
+		customer_set_password($customer->id, $data['passwords']);
+		customer_session_start($this->db->query('SELECT * FROM userdetails WHERE id = ?', array($customer->id))->row());
+		return 1;
+	}
+
 		 function  sort_by_date($username,$type,$data) {
 	 
      
 	  if($type=='user')
 	  {		 $this->db->select('*');
   
-		   $this->db->where('username', $username);
+		   $this->db->where('user_id', (int) $this->session->userdata('customer_id'));
 		//  $this->db->where('status', 'Processing');
 			$this->db->where('status', 'Booking');
 			// $this->db->where('item_status', 'Completed');
@@ -4466,8 +3913,9 @@ function cartypess(){
 
   	$where = '';
 
-  	$timetype = $data['time_type'];
-  	$search_amount = $data['search_amount'];
+  	$timetype = $this->db->escape_str((string) $data['time_type']);
+  	$data['search_amount'] = isset($data['search_amount']) && is_numeric($data['search_amount']) ? (float) $data['search_amount'] : '';
+	$search_amount = $data['search_amount'];
 
   	if($data['search_amount']!=''){
   		$where = "AND (intailrate = $search_amount OR standardrate=$search_amount OR fromintailrate = $search_amount OR fromstandardrate = $search_amount)";
@@ -4511,9 +3959,10 @@ function cartypess(){
 
   	$where = '';
 
-  	$timetype = $data['time_type'];
+  	$timetype = $this->db->escape_str((string) $data['time_type']);
 
-  	$search_amount = $data['search_amount'];
+  	$data['search_amount'] = isset($data['search_amount']) && is_numeric($data['search_amount']) ? (float) $data['search_amount'] : '';
+	$search_amount = $data['search_amount'];
 
   	if($data['search_amount']!=''){
   		$where = "AND (intailrate = $search_amount OR standardrate=$search_amount OR fromintailrate = $search_amount OR fromstandardrate = $search_amount)";
@@ -4556,7 +4005,8 @@ function cartypess(){
 
   	$where = '';
 
-  	$search_amount = $data['search_amount'];
+  	$data['search_amount'] = isset($data['search_amount']) && is_numeric($data['search_amount']) ? (float) $data['search_amount'] : '';
+	$search_amount = $data['search_amount'];
 
   	if($data['search_amount']!=''){
   		$where = " AND (intailrate = $search_amount OR standardrate=$search_amount OR fromintailrate = $search_amount OR fromstandardrate = $search_amount)";
@@ -4595,7 +4045,8 @@ function cartypess(){
 
   	$where = '';
 
-  	$search_amount = $data['search_amount'];
+  	$data['search_amount'] = isset($data['search_amount']) && is_numeric($data['search_amount']) ? (float) $data['search_amount'] : '';
+	$search_amount = $data['search_amount'];
 
   	if($data['search_amount']!=''){
   		$where = "AND (intailrate = $search_amount OR standardrate=$search_amount OR fromintailrate = $search_amount OR fromstandardrate = $search_amount)";
@@ -4626,13 +4077,10 @@ function cartypess(){
 
  function insert_address($data){
 
-  	$user = $data['value4'];
   	$area = $data['value'];
   	$pick_add = $data['value2'];
   	$landmark = $data['value3'];
-  	$this->db->select('id');
-    $this->db->where('username', $user);
-    $result = $this->db->get('userdetails')->row(); 
+    $result = customer_session_row(); // not the name in the request
     if($result){
     	$this->db->where('user_id', $result->id);
         $query = $this->db->get('user_address');
@@ -4645,7 +4093,7 @@ function cartypess(){
 				);
 			$this->db->insert('user_address',$data1);
 			// echo $this->db->last_query();
-			return success;
+			return 'success';
  		}
     	else{
  			$data1=array('area'=>$area,
@@ -4654,13 +4102,13 @@ function cartypess(){
 				);
  			$this->db->where('user_id',$result->id);
 			$this->db->update('user_address',$data1);
-			return success;
+			return 'success';
 
  		}
     }  
     else
     {
-    	return error;
+    	return 'error';
     }
    
 
@@ -4682,7 +4130,7 @@ function cartypess(){
 					
 					$this->session->set_userdata('last_reg_details',json_encode($data));
 
-				    $data['password1'] =md5($data['password1']);
+				    $data['password1'] =password_hash((string) $data['password1'], PASSWORD_DEFAULT);
 					$datas = array( 
 						'user_status'=>'Active',
 						'user_name'=>$data['phone'],

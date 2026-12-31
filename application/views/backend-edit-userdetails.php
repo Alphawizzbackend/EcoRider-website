@@ -6,12 +6,12 @@
 <!-- ============================================================== -->
 <div class="row page-titles">
    <div class="col-md-5 align-self-center">
-      <h3 class="text-themecolor"> Edit User Details</h3>
+      <h3 class="text-themecolor">Edit staff member</h3>
    </div>
    <div class="col-md-7 align-self-center">
       <ol class="breadcrumb">
-         <li class="breadcrumb-item"><a href="<?php echo base_url();?>admin/dashboard">Home</a></li>
-         <li class="breadcrumb-item">BU</li>
+         <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+         <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/backened_user">Staff</a></li>
          <li class="breadcrumb-item active">Edit</li>
       </ol>
    </div>
@@ -30,14 +30,14 @@
    <div class="row">
       <div class="box-header with-border">
          <h3 class="box-title"></h3>
-          <div class="adminuser1"></div>
+          <div class="adminuser1 edituser"></div>
       </div>
       <!-- /.box-header -->
       <div class="col-md-12">
          <div class="card">
             <div class="card-body">
                <!-- -->
-			   <?php   $id = $_GET['id2'];
+			   <?php   $id = (int) $_GET['id2'];
                            $query = $this->db->query("SELECT * FROM  adminlogin WHERE  id ='$id'");
                            $row = $query->row('adminlogin'); ?>
                <form role="form" method="post" id="signupForm" name="signupForm">
@@ -53,7 +53,7 @@
 						<div class="col-md-6">
 						  <div class="form-group">
 							 <label>Password</label>
-							 <input class="form-control regcom " type="password" placeholder="Username" name="password" id="signup-password" value="<?php echo $row->password; ?>" >
+							 <input class="form-control regcom " type="password" placeholder="Leave empty to keep the password" name="password" id="signup-password" autocomplete="new-password" value="" >
 						  </div>
 						</div>
 						<div class="col-md-6">
@@ -104,8 +104,7 @@ $("#signupForm").validate({
 			minlength: 2
 		},
 		password: {
-			required: true,
-			minlength: 5
+			minlength: 8
 		},
 		email: {
 			required: true,

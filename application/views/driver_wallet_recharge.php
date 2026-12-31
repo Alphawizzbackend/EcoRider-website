@@ -50,7 +50,7 @@
                                                     <td><?php echo $driver->id; ?></td>
                                                     <td><?php echo htmlspecialchars($driver->user_name); ?></td>
                                                     <td><?php echo htmlspecialchars($driver->phone); ?></td>
-                                                    <td>
+                                                    <td data-order="<?php echo $wallet_balance; ?>">
                                                         <strong style="<?php echo ($wallet_balance < 0) ? 'color: red;' : ''; ?>">
                                                             ₹ <?php echo number_format($wallet_balance, 2); ?>
                                                         </strong>
@@ -82,7 +82,7 @@
     <div class="modal fade" id="rechargeModal" tabindex="-1" role="dialog" aria-labelledby="rechargeModalLabel" aria-hidden="true">
         <div class="modal-dialog" role="document">
             <div class="modal-content">
-                <form method="post" action="<?php echo base_url('admin/driver_wallet_recharge'); ?>">
+                <form method="post" action="<?php echo base_url('admin/driver_wallet_recharge'); ?>" onsubmit="return confirmRecharge(this);">
                     <div class="modal-header">
                         <h4 class="modal-title" id="rechargeModalLabel">Recharge Driver Wallet</h4>
                         <button type="button" class="close" data-dismiss="modal" aria-label="Close">
@@ -91,6 +91,7 @@
                     </div>
                     <div class="modal-body">
                         <input type="hidden" name="driver_id" id="driver_id">
+                        <input type="hidden" name="recharge_token" value="<?php echo $recharge_token; ?>">
                         <div class="form-group">
                             <label>Driver Name:</label>
                             <input type="text" class="form-control" id="driver_name" readonly>
@@ -101,7 +102,7 @@
                         </div>
                         <div class="form-group">
                             <label>Recharge Amount: <span class="text-danger">*</span></label>
-                            <input type="number" name="amount" class="form-control" required min="0.01" step="0.01" placeholder="Enter amount to recharge">
+                            <input type="number" name="amount" class="form-control" required min="0.01" max="<?php echo $max_recharge; ?>" step="0.01" placeholder="Enter amount to recharge">
                         </div>
                     </div>
                     <div class="modal-footer">
@@ -116,6 +117,15 @@
     </div>
 
     <script>
+        function confirmRecharge(form) {
+            if (form.sent) {
+                return false;
+            }
+            var amount = Number(form.amount.value).toLocaleString('en-IN', {minimumFractionDigits: 2});
+            form.sent = confirm('Add Rs ' + amount + ' to the wallet of ' + $('#driver_name').val() + '? It cannot be taken back here.');
+            return form.sent;
+        }
+
         function rechargeWallet(driverId, driverName, currentBalance) {
             $('#driver_id').val(driverId);
             $('#driver_name').val(driverName);

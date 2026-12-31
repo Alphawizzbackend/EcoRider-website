@@ -29,6 +29,12 @@
 				<div class="card">
 					<div class="card-body">
 
+						<?php if ($this->session->flashdata('error_false')) { ?>
+							<div class="alert alert-success"><?= $this->session->flashdata('error_false') ?></div>
+						<?php } ?>
+						<?php if ($this->session->flashdata('error_true')) { ?>
+							<div class="alert alert-danger"><?= $this->session->flashdata('error_true') ?></div>
+						<?php } ?>
 						<form method="post" action="<?= base_url('admin/refferal_setting_update'); ?>">
 							<input type="hidden" name="id" value="<?= $reffer->id ?>"> 
 

@@ -31,7 +31,7 @@
 		
         </section>
 		<?php
-		$id = $_GET['idp'];
+		$id = (int) $_GET['idp'];
 		$query = $this->db->query("SELECT * FROM  static_pages WHERE  id ='$id'");
 		 $row = $query->row('static_pages');
 	  ?>

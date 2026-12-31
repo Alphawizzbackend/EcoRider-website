@@ -16,7 +16,7 @@
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
                 <li class="breadcrumb-item"><a href="javascript:void(0)">Home</a></li>
-                <li class="breadcrumb-item ">VBD</li>
+                <li class="breadcrumb-item ">Ride Management</li>
                 <li class="breadcrumb-item active">Assign Driver</li>
             </ol>
         </div>
@@ -220,7 +220,7 @@ WHERE b.booking_type='Intercity'  $whr";
                                                 <!-- <td> <?php echo $i; ?></td> -->
                                                 <td class="center"> <?php echo $row1['uneaque_id']; ?></td>
                                                 <td class="center"> <?php echo $row1['username']; ?></td>
-                                                <!-- <td class="center"> <?php echo $row1['mobile']; ?></td> -->
+                                                <!-- <td class="center"> <?php echo $row1['mobile'] ?? ''; ?></td> -->
                                                 <td style=""> <span style="width: 22px; word-break:break-all"><?php echo $row1['pickup_address']; ?></span></td>
                                                 <td><span style="word-wrap: break-word;"><?php echo $row1['drop_address']; ?></span></td>
                                                 <!-- <td> <?php echo $row1['amount']; ?></td> -->
@@ -289,14 +289,6 @@ WHERE b.booking_type='Intercity'  $whr";
 </div>
 
 <!-- This is data table -->
-<script src="https://cdn.datatables.net/buttons/1.2.2/js/dataTables.buttons.min.js"></script>
-<script src="https://cdn.datatables.net/buttons/1.2.2/js/buttons.flash.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/2.5.0/jszip.min.js"></script>
-<script src="https://cdn.rawgit.com/bpampuch/pdfmake/0.1.18/build/pdfmake.min.js"></script>
-<script src="https://cdn.rawgit.com/bpampuch/pdfmake/0.1.18/build/vfs_fonts.js"></script>
-<script src="https://cdn.datatables.net/buttons/1.2.2/js/buttons.html5.min.js"></script>
-<script src="https://cdn.datatables.net/buttons/1.2.2/js/buttons.print.min.js"></script>
-<script src="<?php echo base_url(); ?>assets/plugins/datatables/jquery.dataTables.min.js"></script>
 <!-- start - This is for export functionality only -->
 
 <!-- end - This is for export functionality only -->

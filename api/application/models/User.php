@@ -545,10 +545,15 @@ class User extends CI_Model
     return $result;
   }
 
-  public function updateFirebaseForCustomer($user_id, $firebaseToken, $otp)
+  public function updateFirebaseForCustomer($user_id, $firebaseToken, $otp = null)
   {
+    $data = array('user_gcm_code' => $firebaseToken);
+    if ($otp !== null) {
+      $data['otp'] = $otp;
+    }
+
     $this->db->where('id', $user_id);
-    $query = $this->db->update('userdetails', array('user_gcm_code' => $firebaseToken, 'otp' => $otp));
+    $query = $this->db->update('userdetails', $data);
 
     if ($query) {
       return true;
@@ -788,7 +793,7 @@ class User extends CI_Model
 
     // Common SELECT part for upcoming bookings
     $this->db->select('b.*, b.uneaque_id as booking_id, b.area, b.pickup_address, d.longitude as driver_long, d.latitude as driver_lat, b.drop_address, t.type as trip_type, t.image as trip_image, b.pickup_date, b.pickup_time, car.car_model, car.car_image, b.booking_types, b.booking_times as booking_time, b.driver_amount, b.platfarm_charge, b.gst_charge, b.amount, b.reporting_time');
-    $this->db->select('d.user_name as driver_name, d.phone as driver_number, d.user_image as driver_image, b.status');
+    $this->db->select('d.user_name as driver_name, d.phone as driver_number, d.user_image as driver_image, d.is_verified as driver_is_verified, b.status');
 
     // Get rating and comment for THIS SPECIFIC booking
     $this->db->select('dr.rating as driver_rating, dr.comment as driver_comment');
@@ -803,13 +808,15 @@ class User extends CI_Model
     $this->db->join('driver_review as dr', 'dr.booking_id = b.uneaque_id AND dr.driver_id = b.driver_id', 'left');
     $this->db->where('b.user_id', $user_id);
     $this->db->where('b.pickup_date >=', $today);
+    // Finished and cancelled rides belong to the past list, also on the day of the ride
+    $this->db->where("COALESCE(b.status, '') NOT IN ('complete', 'Cancelled')", null, false);
     $this->db->group_by('b.uneaque_id');
     $this->db->order_by('b.uneaque_id', 'desc');
     $upcoming = $this->db->get()->result_array();
 
     // Rebuild query for past bookings
     $this->db->select('b.*, b.uneaque_id as booking_id, b.area, b.pickup_address, d.longitude as driver_long, d.latitude as driver_lat, t.type as trip_type, t.image as trip_image, b.drop_address, b.pickup_date, b.pickup_time, car.car_model, car.car_image, b.booking_types, b.booking_times as booking_time, b.driver_amount, b.platfarm_charge, b.gst_charge, b.amount, b.reporting_time');
-    $this->db->select('d.user_name as driver_name, d.phone as driver_number, d.user_image as driver_image, b.status');
+    $this->db->select('d.user_name as driver_name, d.phone as driver_number, d.user_image as driver_image, d.is_verified as driver_is_verified, b.status');
 
     // Get rating and comment for THIS SPECIFIC booking
     $this->db->select('dr.rating as driver_rating, dr.comment as driver_comment');
@@ -823,7 +830,7 @@ class User extends CI_Model
     $this->db->join('driver_details as d', 'd.id = b.driver_id', 'left');
     $this->db->join('driver_review as dr', 'dr.booking_id = b.uneaque_id AND dr.driver_id = b.driver_id', 'left');
     $this->db->where('b.user_id', $user_id);
-    $this->db->where('b.pickup_date <', $today);
+    $this->db->group_start()->where('b.pickup_date <', $today)->or_where_in('b.status', ['complete', 'Cancelled'])->group_end();
     $this->db->group_by('b.uneaque_id');
     $this->db->order_by('b.uneaque_id', 'desc');
     $past = $this->db->get()->result_array();
@@ -837,19 +844,19 @@ class User extends CI_Model
   {
     // $this->db->select('d.*');
 
-    $this->db->select('d.user_name,d.phone,d.email,d.user_image,d.car_no,d.license_no,d.gender,b.reporting_time,no.assigned_by,b.latitude,b.longitude,b.driver_id');
-    $this->db->select('b.status,b.uneaque_id as booking_id,b.area,c.name as city_name,car.car_model,b.booking_types,b.booking_times as booking_time,b.driver_amount,b.platfarm_charge,b.gst_charge,b.amount,b.start_otp,b.booking_otp,b.delivery_type');
-    $this->db->select("CASE WHEN b.taxi_type = 1 THEN 'manually' WHEN b.taxi_type = 2 THEN 'automatic' ELSE 'null' END AS vehicle_type", FALSE);
+    $this->db->select('d.is_verified,d.user_name,d.phone,d.email,d.user_image,d.car_no,d.license_no,d.gender,b.reporting_time,no.assigned_by,b.latitude,b.longitude,b.driver_id');
+    $this->db->select('b.status,b.uneaque_id as booking_id,b.area,b.city_name,car.car_model,b.booking_types,b.booking_times as booking_time,b.driver_amount,b.platfarm_charge,b.gst_charge,b.amount,b.start_otp,b.booking_otp,b.delivery_type');
+    $this->db->select("CASE WHEN b.manual_type = 'Manual' THEN 'manually' WHEN b.manual_type = 'Auto' THEN 'automatic' ELSE 'null' END AS vehicle_type", FALSE);
 
     $this->db->from('bookingdetails as b');
-    $this->db->join('car_model as car', 'car.id = b.taxi_modal', 'left');
-    $this->db->join('city as c', 'c.id = b.pickup_address', 'left');
+    $this->db->join('car_model as car', 'car.id = b.vehicle_id', 'left');
     $this->db->join('driver_details as d', 'd.id = b.driver_id', 'left');
     $this->db->join('userdetails as u', 'u.id = b.user_id');
     $this->db->join('notification_message as no', 'no.booking_id = b.id', 'left');
     $this->db->where('b.user_id', $user_id);
     $this->db->where('no.delete_status', 1);
     // $this->db->where("b.status","Completed");
+    $this->db->group_by('b.id');
     $this->db->order_by('b.id', 'desc');
     $query = $this->db->get();
     return $query->result_array();
@@ -857,6 +864,11 @@ class User extends CI_Model
 
   public function driver_notify_post($booking_id, $latitude, $longitude, $user_id)
   {
+    if (!is_numeric($latitude) || !is_numeric($longitude)) {
+      return false;
+    }
+    $latitude = (float) $latitude;
+    $longitude = (float) $longitude;
 
     $setting = $this->db->select('*')->from('settings')->get()->row_array();
 
@@ -875,7 +887,14 @@ class User extends CI_Model
         ";
     $query = $this->db->query($sql);
     $user_Data = $query->result_array();
+
+    // Only drivers who can take this ride and were not told about it already
+    $this->load->model('ride_rules_model');
+    $available = array_column($this->ride_rules_model->drivers_to_notify($booking_id), 'id');
     foreach ($user_Data as $user_val) {
+      if (!in_array($user_val['id'], $available)) {
+        continue;
+      }
 
 
 
@@ -897,7 +916,7 @@ class User extends CI_Model
         ),
 
       );
-      $noti = array("title" => $title, "message" => $msg, "driver_id" => @$user_val['id'], "user_id" => $user_id, "booking_id" => $booking_id, 'added_notify_date' => date("Y-m-d H:i:s"), "read_unread"  => "0", 'delete_status'  => "0", "noti_id" => "0",);
+      $noti = array("title" => $title, "message" => $msg, "driver_id" => @$user_val['id'], "booking_id" => $booking_id, 'added_notify_date' => date("Y-m-d H:i:s"), "read_unread"  => "0", 'delete_status'  => "0", "noti_id" => "0",);
       $this->db->insert("notification_message", $noti);
       // print_r($this->db->last_query());die;
       $this->send_notification($fcmMsg, $fcm_ids, $booking_id);
@@ -908,52 +927,8 @@ class User extends CI_Model
 
   public function send_notification($fcmMsg, $registrationIDs_chunks, $data_book = '')
   {
-    $fcmFields = [];
-    //$registrationIDs_chunks1= json_encode($registrationIDs_chunks);
-    //print_r($registrationIDs_chunks);
-
-    // 01-05-2026 rahul
-    // $registrationIDs[] = $registrationIDs_chunks;
-    $registrationIDs = is_array($registrationIDs_chunks)
-        ? $registrationIDs_chunks
-        : [$registrationIDs_chunks];
-
-    // $fcmFields = array(
-    //   'registration_ids' => $registrationIDs, // expects an array of ids
-    //   'priority' => 'high',
-    //   'notification' => $fcmMsg,
-    //   // 'data' => $data_book,
-    //   //   'data' => $fcmMsg,
-    // );
-    $fcmFields = [
-        'registration_ids' => $registrationIDs,
-        'priority' => 'high',
-        'notification' => $fcmMsg,
-        'data' => [
-            'type' => 'ride_request',
-            'click_action' => 'FLUTTER_NOTIFICATION_CLICK'
-        ],
-    ];
-
-    $server_key = "AAAAK6pC6vY:APA91bFiK_h8c04KOHNWAZU0MNjJPmGDNwn3s32XUG9N0dLe7MmB08L1_YSl65f-ujGrJ6G7crzIkC36XhiiVEnQIXcqj3JF2KktsZmTNYR52A4Ve_TvJ9b9LFxvXs9ULqJuRK7NThP8";
-    $headers = array(
-      'Authorization: key=' . $server_key,
-      'Content-Type: application/json',
-    );
-
-    $ch = curl_init();
-    curl_setopt($ch, CURLOPT_URL, 'https://fcm.googleapis.com/fcm/send');
-    curl_setopt($ch, CURLOPT_POST, true);
-    curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-    curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($fcmFields));
-
-    $result = curl_exec($ch);
-
-    curl_close($ch);
-
-    return $fcmFields;
+    $this->load->helper('common');
+    return send_notification($fcmMsg, [(array) $registrationIDs_chunks], ['Booking_id' => $data_book]);
   }
 
   public function is_user_registered($mobile)
@@ -972,7 +947,7 @@ class User extends CI_Model
   //   function send_notification($fcmMsg, $registrationIDs_chunks, $data_book) {
   //     $ci     = & get_instance();
   //     $url = 'https://fcm.googleapis.com/fcm/send';
-  //     $server_key = "AAAAv0W7X5g:APA91bF--u_7Rloqa5foHjAAV8fHlSdFJS07z31Do-DLcxqrzyfiBuyLM43BFbllZjZXznxqTRO_jmP34N0xf8g856hW0s9P76Co9ephIE0rE5jcAeAfhJBvXQVZeSg1XBMWiNktG8Ic";
+  //     $server_key = "YOUR_FCM_SERVER_KEY";
 
   //     $fcmFields = [];
   //     $registrationIDs[] = $registrationIDs_chunks;

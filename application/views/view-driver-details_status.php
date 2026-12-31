@@ -19,13 +19,12 @@
 <div class="page-wrapper">
 			<div class="row page-titles">
                 <div class="col-md-5 align-self-center">
-                    <h3 class="text-themecolor">Driver Details </h3>
+                    <h3 class="text-themecolor">Rejected drivers</h3>
                 </div>
                 <div class="col-md-7 align-self-center">
                     <ol class="breadcrumb">
-                        <li class="breadcrumb-item"><a href="<?php echo base_url();?>admin/dashboard">Home</a></li>
-                        <li class="breadcrumb-item">DM</li>
-                        <li class="breadcrumb-item active">View All</li>
+                        <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                        <li class="breadcrumb-item active">Rejected drivers</li>
                     </ol>
                 </div>
                 
@@ -44,143 +43,46 @@
                     <div class="col-12">
                         <div class="card">
                             <div class="card-body">
-                               <div class="table-responsive m-t-40">
-                                    <table id="example23" class="display nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
-                                        <thead>
-                                            <tr>
-												<th>Sr.no</th>
-                                                <th>Name</th>
-												<th>Phone Number</th>
-												<th>Email Address</th>
-                                                <th>Gender</th>
-                                                <th>Date Of Birth</th>
-                                                <th>Refferal Code</th>
-                                                <!-- <th>Account Number</th>
-                                                <th>Bank Name</th>
-                                                <th>Bank IFSC Code</th>
+                               <div><?php $this->load->view('partials/list_filter', array('list' => $list)); ?>
+<div class="table-responsive">
+<table id="driverList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
+<thead>
+<tr>
+<th class="ui-main ui-fix">ID</th>
+<th class="ui-main ui-fix">Name</th>
+<th class="ui-main">Phone Number</th>
+<th class="ui-main">City</th>
+<th class="ui-main ui-num">Wallet Balance</th>
+<th>Email Address</th>
+<th>Gender</th>
+<th>Date Of Birth</th>
+<th>Referral Code</th>
+<th class="ui-main ui-act">Action</th>
+</tr>
+</thead>
+<tbody>
+<?php foreach ($list['rows'] as $row1) { ?>
+<tr>
+<td class="center"><?= Admin_list::e($row1['driver_id']) ?></td>
+<td class="center"><?= Admin_list::e($row1['user_name']) ?><?php if ($row1['is_verified'] == 2) { ?> <span class="label label-info">New licence to check</span><?php } elseif ($row1['is_verified'] != 1) { ?> <span class="label label-warning">Unverified</span><?php } ?><?php if ($row1['licence_expired']) { ?> <span class="label label-danger">Licence expired</span><?php } ?></td>
+<td class="center"><?= Admin_list::e($row1['phone']) ?></td>
+<td class="center"><?= Admin_list::e($row1['city'] ?? '-') ?></td>
+<td class="center">₹<?= number_format((float) $row1['wallet_amount'], 2) ?></td>
+<td class="center"><?= Admin_list::e($row1['email']) ?></td>
+<td class="center"><?= Admin_list::e($row1['gender']) ?></td>
+<td class="center"><?= !empty($row1['dob']) ? date('d/m/Y', strtotime($row1['dob'])) : '-' ?></td>
+<td class="center"><?= Admin_list::e($row1['referral_code']) ?></td>
+<td class="center"><?php $this->load->view('partials/driver_actions', array('driver' => $row1, 'with_reject' => false)); ?></td>
+</tr>
+<?php }
+if (!$list['rows']) { ?>
+<tr><td colspan="10" class="text-center">No records match.</td></tr>
+<?php } ?>
+</tbody>
+</table>
+</div>
+<?php $this->load->view('partials/list_pager', array('list' => $list)); ?>
 
-                                                <th>vehicle Type</th>
-												<th>Model No</th>
-                                                <th>vehicle No</th>
-                                      
-
-                                                <th>vehicle Image</th>
-												<th>Citizenship/Passport</th>
-
-                                                <th>Bank Cheque photo</th>
-                                                <th>Insurance </th>
-
-
-
-
-                                                <th>Profile Image</th> -->
-                                         
-                                                
-                                              <th>Action</th>
-												
-                                            </tr>
-                                        </thead>
-                                        <?php $driver_details =array();
-                                        if(!isset($_GET['is_verified'])) {
-                                            $_GET['is_verified'] = 0;
-                                        }
-                                        if(!isset($_GET['is_active'])) {
-                                            $_GET['is_active'] = 1;
-                                        }
-                                        /*$qry = "SELECT * FROM  driver_details where is_active= '".$_GET['is_active']."' ";
-                                        if($_GET['is_active'] == 1) {
-                                            $qry .= " and is_verified= '".$_GET['is_verified']."'";
-                                        }
-                                        $qry .= "ORDER BY id DESC";*/
-										 //$query1 = $this->db->query("SELECT * FROM  driver_details where is_verified = '".$_GET['is_verified']."' and is_active= '".$_GET['is_active']."' ORDER BY id DESC");
-
-                                         $query1 = $this->db->query("SELECT *,driver_details.id as driver_id FROM  driver_details 
-                                                left join  car_categories on driver_details.car_type=car_categories.id
-                                                left join  car_model on driver_details.car_model=car_model.id where driver_details.reject='1'
-
-
-                                            ORDER BY driver_details.id DESC");
-
-										$driver_details  = $query1->result_array('driver_details')
-										?>
-										<tbody>
-										<?php  if(isset($driver_details) && $driver_details!=null){ ?>
-										<?php $i=1;foreach($driver_details  as $row1){
-
-
-                                         
-                                            ?>
-											<tr class="odd gradeX" >
-												<td class="center"><!--  <?= $row1['id'];?> -->  <?= $i;?></td>
-                                                <td class="center"> <?php echo $row1['user_name'];?></td>
-												<td class="center"> <?php echo $row1['phone'];?></td>
-									            <td class="center"> <?php echo $row1['email'];?></td>
-                                                <td class="center"> <?php echo $row1['gender'];?></td>
-                                               <td class="center">
-    <?php 
-        echo !empty($row1['dob']) 
-            ? date("d/m/Y", strtotime($row1['dob'])) 
-            : "-"; 
-    ?>
-</td>
-
-                                                <td class="center"> <?php echo $row1['referral_code'];?></td>
-                                                <!-- <td class="center"> <?php echo $row1['account_number'];?></td>
-                                                <td class="center"> <?php echo $row1['bank_name'];?></td>
-                                                <td class="center"> <?php echo $row1['ifsc_code'];?></td>
-                                                <td class="center"> <?php echo $row1['car_type'];?></td>
-												<td class="center"> <?php echo $row1['car_model'];?></td>
-												<td class="center"> <?php echo $row1['car_no'];?></td>
-                                        
-                                                <td class="center"><img src="<?php echo base_url('upload/customer_profiles')."/".$row1['vehical_imege'];?>" alt="Girl in a jacket" width="80" height="80"></td>
-
-                                                <td class="center"><img src="<?php echo base_url('upload/customer_profiles')."/".$row1['driving_licence_photo'];?>" alt="Girl in a jacket" width="80" height="80"></td>
-
-
-
-                                                <td class="center"><img src="<?php echo base_url('upload/customer_profiles')."/".$row1['bank_chaque'];?>" alt="Girl in a jacket" width="80" height="80"></td>
-                                                <td class="center"><img src="<?php echo base_url('upload/customer_profiles')."/".$row1['insurance'];?>" alt="Girl in a jacket" width="80" height="80"></td>
-
-
-
-
-
-
-												
-                                                <td class="center"><img src="<?php echo base_url('upload/customer_profiles')."/".$row1['user_image'];?>" alt="Girl in a jacket" width="80" height="80"></td>
-                                               
-											 -->
-                                             	<td class="center">
-                                                  <a class="btn" title="View Details" href="<?php echo base_url();?>admin/view_message?iddriver=<?php echo $row1['driver_id'];?>"><i class="fa fa-eye"></i>
-												    <a class="btn" title="View Details" href="<?php echo base_url();?>admin/documents?iddriver=<?php echo $row1['driver_id'];?>"><i class="fa fa-file"></i></a>
-                                                    <a title="Update" href="<?php echo base_url();?>admin/edit_driver?iddriver=<?php echo $row1['driver_id'];?>" > <i class="fa fa-pencil-square-o"></i></a>&nbsp;&nbsp;
-                                                 
-                                                    <a href="<?php echo base_url();?>admin/delete_driver/<?php echo $row1['driver_id'];?>" title="Delete"   onclick="return confirm('Are you sure delete?')" ><i class="fa fa-trash-o "></i>
-                                                    </a>
-                                                     <?php if($row1['user_status']=='Inactive'){?><a class="assess" title="<?php echo $row1['driver_id'];?>" href="#">
-												    <i class="fa fa-check-square-o"></i> </a><?php } ?>
-												</td>
-
-<!--                                                
-
-<td><select name="cars" id="cars" class="cars"  data-id="<?php echo $row1['driver_id'];?>">
-  <option value="">select</option>
- 
-  <option value="1">Approved</option>
-  <option value="2">Reject</option>
-</select> </td>
- -->
-
-												
-											</tr>
-										  <?php $i++; } 
-										}else{ ?>
-										<tr class="odd gradeX"> 
-											<td class="center" colspan="13"><center>No data available. </center></td>
-										</tr>		
-										<?php  	} ?>
-                                        </tbody>
-                                    </table>
                                 </div>
                             </div>
                         </div>
@@ -219,7 +121,7 @@
 
 <script>
 $(function () {
-$(document).on('click',"#example23 .assess",function(){
+$(document).on('click',"#driverList .assess",function(){
 var r = confirm("Are you sure want to Approval");
 if (r == true) {
 var th=$(this);			
@@ -242,7 +144,7 @@ var id = $(this).attr('title');
 }
 });				   
 
-$(document).on('click',"#example23 .delete",function(){
+$(document).on('click',"#driverList .delete",function(){
 var r = confirm("Are you sure want to delete the driver details ");
 if (r == true) {
 var th=$(this);			

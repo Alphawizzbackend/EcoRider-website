@@ -6,29 +6,24 @@ class model_web_service extends CI_Model{
 }
 
 	function login($request){
-		
-		
-		$table = 'userdetails';	
-		$select_data = "*";
-	
-		$this->db->select($select_data);
-		$this->db->where("(email = '$request->Email' OR username = '$request->Email' OR mobile = '$request->Email' )");
-     
-               $this->db->where('Password', md5($request->Password));
-	
-//		$this->db->where('password', $request->Password);
-		$query  = $this->db->get($table);  //--- Table name = User
-		$result = $query->result_array(); 
-	
-		if(count($result) > 0){ // user credential is success 
-		
-			return $result[0];
-		
-		}
-		else{ // user credential failed
+
+		$this->load->helper('customer_account');
+		$login = isset($request->Email) && is_string($request->Email) ? trim($request->Email) : '';
+		$password = isset($request->Password) && is_string($request->Password) ? $request->Password : '';
+		$by_login = customer_try_allowed('login:' . strtolower($login));
+		$by_ip = customer_try_allowed('wrong_ip:' . $this->input->ip_address(), 100);
+		if ($login === '' || $password === '' || !$by_login || !$by_ip) {
 			return false;
-		}  
-	
+		}
+
+		$rows = $this->db->query('SELECT * FROM userdetails WHERE (email = ? OR username = ? OR mobile = ?) AND is_active = 1 ORDER BY id LIMIT 20', array($login, $login, $login))->result_array();
+		foreach ($rows ? $rows : array(array('password' => '')) as $row) {
+			if (customer_password_matches($password, $row['password'])) {
+				customer_tries_clear('login:' . strtolower($login));
+				return $row;
+			}
+		}
+		return false;
 	}
 	function update_device_id($device_id, $user_id){
 		$table = 'userdetails';	
@@ -56,28 +51,6 @@ class model_web_service extends CI_Model{
 		if(count($result) > 0){ // user credential is success 
 		
 			return true;
-		
-		}
-		else{ // user credential failed
-			return false;
-		}  
-	
-	}
-	
-	function social_login(  $request ){
-		
-		$table = 'userdetails';	
-		$select_data = "*";
-	
-		$this->db->select($select_data);
-		$this->db->where("(email = '$request->Email' OR username = '$request->Email' OR mobile = '$request->Email' )");
-    
-		$query  = $this->db->get($table);  //--- Table name = User
-		$result = $query->result_array(); 
-	
-		if(count($result) > 0){ // user credential is success 
-		
-			return $result[0];
 		
 		}
 		else{ // user credential failed
@@ -149,24 +122,6 @@ class model_web_service extends CI_Model{
 		return $result;
 		
 	}
-	
-	function update_pwd($request){
-		
-		$table = 'userdetails';	
-		
-		$update_data = array(
-			'password'     => md5($request->Password )
-		);
-		
-		$where_data = array(
-			'username'            => $request->token,
-		);
-		
-		$this->update_table_where( $update_data, $where_data, $table);
-		
-	}
-	
-	
 	
 	function is_mail_exists($mail){ 
 		/* function return
@@ -249,7 +204,7 @@ class model_web_service extends CI_Model{
 				'username'	  => $request->User_name,
 				'mobile'	    => $request->Mobile,
 				'email'	      => $request->Email,
-				'password'	  => md5 ($request->Password),
+				'password'	  => password_hash((string) $request->Password, PASSWORD_DEFAULT),
 				'user_status'	=> "Active",
 //				'device_id'	=> $request->device_id,
 			);
@@ -258,20 +213,6 @@ class model_web_service extends CI_Model{
 			
 										
 	 }
-   function insert_user_social( $request ){
-	
-			$table = 'userdetails';
-			$insert_data = array(
-				'username'	  => $request->Email,
-				'user_status'	=> "Active",
-				
-			);
-			
-			$this->insert_table($insert_data, $table);
-			
-										
-	 }
-   
 	 function book_origin( $request ){
 	
 		  $table = 'bookingdetails';

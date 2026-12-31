@@ -37,7 +37,7 @@
                         <div class="card">
                             <div class="card-body">
 								<!-- -->
-							 <?php 	$id = $_GET['idtaxi'];
+							 <?php 	$id = (int) $_GET['idtaxi'];
 									$query = $this->db->query("SELECT `round`.*, `round`.`package` as package_name, `cabdetails`.`id` as cab_id,`cabdetails`.`timetype`,`cabdetails`.`transfertype`,`cabdetails`.`package`, `cabdetails`.`cartype`, `cabdetails`.`standardrate` FROM (`cabdetails`) LEFT JOIN `round_trip_package` as round ON `round`.`id` = `cabdetails`.`package` WHERE `cabdetails`.`transfertype` = 'Outstation Transfer' AND `cabdetails`.`id` = '$id' ORDER BY `cabdetails`.`id`");
 									$row = $query->row('cabdetails'); ?>
 								<form role="form"  method="post" id="signupForm">

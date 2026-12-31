@@ -7,13 +7,12 @@
    <!-- ============================================================== -->
    <div class="row page-titles">
       <div class="col-md-5 align-self-center">
-         <h3 class="text-themecolor"> Add FAQ</h3>
+         <h3 class="text-themecolor">FAQ</h3>
       </div>
       <div class="col-md-7 align-self-center">
          <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="<?php echo base_url();?>admin/dashboard">Home</a></li>
-            <li class="breadcrumb-item">Faq</li>
-            <li class="breadcrumb-item active">Add Faq</li>
+            <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+            <li class="breadcrumb-item active">FAQ</li>
          </ol>
       </div>
       <div class="">
@@ -54,14 +53,21 @@
                             <div class="row">
                             <div class="col-md-6">
                                 <div class="form-group">
-                                    <label>Title</label>
-                                    <input  id="user_name" name="title" type="text" class="form-control regcom samples" required>
+                                    <label>Question</label>
+                                    <input  id="user_name" name="title" type="text" maxlength="255" class="form-control regcom samples" required>
+                                </div>
+                                <div class="form-group">
+                                    <label>Shown To</label>
+                                    <select name="audience" class="form-control" required>
+                                        <option value="">Select</option>
+                                        <option value="user">Customers (customer app)</option>
+                                        <option value="driver">Drivers (driver app)</option>
+                                    </select>
                                 </div>
                             </div>
                             <div class="col-md-6">
-                                <label>Description</label>
-                                <textarea  id="user_name" name="description" type="text" class="form-control regcom samples" required>
-                                </textarea>
+                                <label>Answer</label>
+                                <textarea name="description" rows="5" class="form-control regcom samples" required></textarea>
                             </div>
                             <div class="col-md-6">
                                 <input type="submit" class="btn btn-primary" value="Save"  name="Save" >
@@ -79,40 +85,41 @@
             <div class="col-12">
                 <div class="card">
                     <div class="card-body">
-                    <div class="table-responsive m-t-40">
-                        <table id="#example23" class="display nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
-                            <thead>
-                                <tr>
-                                <th>Id</th>
-                                <th>Title</th>
-                                <th>Description</th>
-                                <th>Action</th>
-                                </tr>
-                            </thead>
-                            <?php
-                                //$id = $this->uri->segment(3);
-                                //$qry = " ORDER BY b.id DESC";
-                                //$query1 = $this->db->query($qry);
-                                
-                                $query = $this->db->query("SELECT * FROM  need_help order by id desc");
-                                $row = $query->row('need_help');
-                                ?>
-                            <tbody>
-                                <?php foreach($query->result_array('need_help ') as $row1){ ?>
-                                <tr class="odd gradeX" >
-                                <td class="center"> <?php echo $row1['id'];?></td>
-                                <td class="center"> <?php echo $row1['title'];?></td>
-                                <td class="center"> <?php echo $row1['description'];?></td>
-                                <td class="center"><a href="<?php echo base_url();?>admin/edit_faq/<?php echo $row1['id'];?>">
-                                    <i class="fa fa-pencil-square-o"></i></a>&nbsp;&nbsp;<a href="" title="<?php echo $row1['id'];?>" class="delete">
-                                    <i class="fa fa-trash-o "></i></a>
-                                </td>
-                                </tr>
-                                <!-- $row1['id'] edit_faq -->
-                                <?php   } ?>
-                            </tbody>
-                            <!-- $query1 = $this->db->query($qry); -->
-                        </table>
+                    <div><?php $this->load->view('partials/list_filter', array('list' => $list)); ?>
+<div class="table-responsive">
+<table id="faqList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
+<thead>
+<tr>
+<th class="ui-main ui-fix">Id</th>
+<th class="ui-main">Question</th>
+<th>Answer</th>
+<th class="ui-main">Shown To</th>
+<th class="ui-main">Status</th>
+<th class="ui-main ui-act">Action</th>
+</tr>
+</thead>
+<tbody>
+<?php foreach ($list['rows'] as $row1) { ?>
+<tr>
+<td class="center"><?= Admin_list::e($row1['id']) ?></td>
+<td class="center wrap-text"><?= Admin_list::e($row1['title']) ?></td>
+<td class="center wrap-text"><?= nl2br(Admin_list::e($row1['description'])) ?></td>
+<td class="center"><?= $row1['audience'] === 'driver' ? 'Drivers' : 'Customers' ?></td>
+<td class="center"><?= isset($row1['is_active']) && !$row1['is_active'] ? '<span class="ui-status is-hidden">Hidden</span>' : '<span class="label label-success">Shown</span>' ?></td>
+<td class="center">
+<a class="btn btn-sm" href="<?= base_url() ?>admin/edit_faq/<?= (int) $row1['id'] ?>" title="Edit"><i class="fa-solid fa-pen"></i> Edit</a>
+<a href="#" title="<?= (int) $row1['id'] ?>" class="delete btn btn-sm btn-danger"><i class="fa-solid fa-trash-can"></i> Delete</a>
+</td>
+</tr>
+<?php }
+if (!$list['rows']) { ?>
+<tr><td colspan="6" class="text-center">No records match.</td></tr>
+<?php } ?>
+</tbody>
+</table>
+</div>
+<?php $this->load->view('partials/list_pager', array('list' => $list)); ?>
+
                     </div>
                     </div>
                 </div>
@@ -123,10 +130,11 @@
 
 <!--   <script src="<?php echo base_url();?>assets/js/validation.js"></script> -->
 <?php  include"includes/admin-footer.php";  ?>
-    <script src="https://alphawizztest.tk/TAXI_APP/assets/plugins/styleswitcher/jQuery.style.switcher.js"></script>
+    <script src="<?php echo base_url(); ?>assets/plugins/styleswitcher/jQuery.style.switcher.js"></script>
 <script>
 
-$(document).on('click'," .delete",function(){
+$(document).on('click',"#faqList .delete",function(e){
+e.preventDefault();
 var r = confirm("Are you sure want to delete the Faq ");
 if (r == true) {
 var th=$(this);         
@@ -136,9 +144,9 @@ var id = $(this).attr('title');
     type:'post',
     data:{'id':id},
     success:function(cancel){
-        console.log(cancel);
-        if(cancel==1){
+        if($.trim(cancel)=='1'){
             th.hide();
+            alert("The FAQ was deleted.");
             location.reload();
         }
         else{

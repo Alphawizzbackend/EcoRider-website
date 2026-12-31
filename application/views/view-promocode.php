@@ -2,69 +2,19 @@
 <div class="page-wrapper">
 			<div class="row page-titles">
                 <div class="col-md-5 align-self-center">
-                    <h3 class="text-themecolor"> Promo Code Details</h3>
+                    <h3 class="text-themecolor">Promo codes</h3>
                 </div>
                 <div class="col-md-7 align-self-center">
                     <ol class="breadcrumb">
-                        <li class="breadcrumb-item"><a href="<?php echo base_url();?>admin/dashboard">Home</a></li>
-                        <li class="breadcrumb-item">PM</li>
-                        <li class="breadcrumb-item active">View All</li>
+                        <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                        <li class="breadcrumb-item active">Promo codes</li>
                     </ol>
                 </div>
+                <?php if (!empty($admin_ui_add)) { ?><div class="ui-title-actions"><a class="btn btn-primary" href="<?= base_url() . $admin_ui_add[0] ?>"><i class="fa-solid fa-plus" aria-hidden="true"></i> <?= $admin_ui_add[1] ?></a></div><?php } ?>
                 
             </div>
 
-			<?php 
 			
-			date_default_timezone_set("Asia/Calcutta");
-
-                
-			$current_date=date("Y-m-d");
-
-			$current_time=date("H:i:s");
-		  //  print_r($current_time);die;
-	 
-			$sql_clos = $this->db->query("SELECT *, CASE WHEN ('".$current_date."' BETWEEN rest.startdate AND rest.enddate ) THEN 'Open' ELSE 'CLOSED' END as final_status FROM promocode as rest");
-			$clo =    $sql_clos->result_array();
-		
-		
-			foreach ($clo as $row_up) {
-
-				
-				if ($row_up['enddate'] >= date("Y-m-d")) {
-				  
-			 
-					if ($row_up['final_status'] == "CLOSED") {
-
-						$sta = array("status" => 0);
-						$whr = array("id" => $row_up['id']);
-						$this->db->where($whr);
-						$this->db->update("promocode", $sta);
-						
-						
-					}
-					if ($row_up['final_status'] == "Open") {
-
-						$sta = array("status" => 1);
-						$whr = array("id" => $row_up['id']);
-						$this->db->where($whr);
-						$this->db->update("promocode", $sta);
-						//print_r($this->db->last_query());die;
-
-					}
-				}
-				else{
-
-                    $sta=array("status"=>0);
-                    $whr=array("id"=>$row_up['id']);
-                    $this->db->where($whr);
-                    $this->db->update("promocode",$sta);
-
-
-                    }
-			}
-		  
-			?>
 			
             <!-- ============================================================== -->
             <!-- End Bread crumb and right sidebar toggle -->
@@ -82,84 +32,60 @@
                         <div class="card">
                             <div class="card-body">
 							<?php  if(isset($error)){ echo $error; }
-      echo $this->session->flashdata('message'); 
-      echo $this->session->flashdata('success_req'); 
-       echo $this->session->flashdata('error');
-  ?>
-                               <div class="table-responsive m-t-40">
-                                    <table id="example23" class="display nowrap tablePadding table-hover table-striped table-bordered" cellspacing="0" width="100%">
-                                        <thead>
-                                            <tr>
-												<th>Promo Code</th>
-												<th>Message</th>
-												<th>Type</th>
-												<th>Amount</th>
-												<th>Vehicle Type</th>
-												<th>Min Booking Amount</th>
-												<th>Max Booking Amount</th>
-												<th>No of Uses</th>
-												<th>Start Date</th>
-												<th>End Date</th>
-												<th>Status</th>
-												<th>Action</th>
-                                            </tr>
-                                        </thead>
-                                        <?php $promocode = array();
-										 $query1 = $this->db->query("SELECT * FROM  promocode ORDER BY id DESC");
-										 $promocode =  $query1->result_array('promocode ');
-										 ?>
-										<tbody>
-										<?php  if(isset($promocode) && $promocode!=null){ ?>
-										<?php foreach($promocode as $row1){	?>
-											<?php 	if($row1['status'] == 1){ $status = "Active"; }else{  $status = "Inactive"; }   ?>
-											<tr class="odd gradeX" >
-												<td class="center"> <?php echo $row1['promocode'];?></td>
-												<td class="center"> <?php echo $row1['message'];?></td>
-												<td class="center"> <?php echo $row1['type'];?></td>
-												<td class="center"> <?php echo $row1['amount'];?></td>
+foreach (array('message' => 'info', 'success_req' => 'success', 'error' => 'danger') as $message_name => $message_class) {
+    if (is_string($this->session->flashdata($message_name))) { ?>
+<div class="alert alert-<?= $message_class ?>"><?= $this->session->flashdata($message_name) ?></div>
+<?php }
+} ?>
+                               <div><?php $this->load->view('partials/list_filter', array('list' => $list)); ?>
+<div class="table-responsive">
+<table id="promoList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
+<thead>
+<tr>
+<th class="ui-main ui-fix">Promo Code</th>
+<th class="ui-main ui-num">Amount</th>
+<th>Type</th>
+<th class="ui-main">Status</th>
+<th class="ui-main">Start Date</th>
+<th class="ui-main">End Date</th>
+<th class="ui-main">Used / Maximum</th>
+<th>Customers</th>
+<th>Vehicle Type</th>
+<th class="ui-num">Min Booking Amount</th>
+<th class="ui-num">Max Booking Amount</th>
+<th>Message</th>
+<th class="ui-main ui-act">Action</th>
+</tr>
+</thead>
+<tbody>
+<?php foreach ($list['rows'] as $row1) { ?>
+<tr>
+<td class="center"><?= Admin_list::e($row1['promocode']) ?></td>
+<td class="center"><?= $row1['type'] === 'Percentage' ? Admin_list::e($row1['amount']) . '%' : '₹' . Admin_list::e($row1['amount']) ?></td>
+<td class="center"><?= Admin_list::e($row1['type']) ?></td>
+<td class="center"><?= Admin_list::status($row1['state']) ?></td>
+<td class="center"><?= date('d-m-Y', strtotime($row1['startdate'])) ?></td>
+<td class="center"><?= date('d-m-Y', strtotime($row1['enddate'])) ?></td>
+<td class="center"><?= (int) $row1['used'] ?> / <?= (int) $row1['no_users'] ?></td>
+<td class="center"><?= Admin_list::e($row1['audience']) ?></td>
+<td class="center"><?= $row1['vehicle_type'] == '1' ? 'Bike' : 'Car' ?></td>
+<td class="center"><?= Admin_list::e($row1['min_order_amount'] ?: '-') ?></td>
+<td class="center"><?= Admin_list::e($row1['max_order_amount'] ?: '-') ?></td>
+<td class="center wrap-text"><?= Admin_list::e($row1['message']) ?></td>
+<td class="center">
+<a class="btn btn-sm" href="<?= base_url() ?>admin/edit_promocode?idp=<?= (int) $row1['id'] ?>" title="Edit"><i class="fa-solid fa-pen"></i> Edit</a>
+<a href="#" title="<?= (int) $row1['id'] ?>" class="delete btn btn-sm btn-danger"><i class="fa-solid fa-trash-can"></i> Delete</a>
+</td>
+</tr>
+<?php }
+if (!$list['rows']) { ?>
+<tr><td colspan="13" class="text-center">No records match.</td></tr>
+<?php } ?>
+</tbody>
+</table>
+</div>
+<?php $this->load->view('partials/list_pager', array('list' => $list)); ?>
 
-												<td class="center">
-
-												<?php 
-												if($row1['vehicle_type']=='1')
-												{
-												?>
-												Bike
-												<?php } else{?>
-													Car
-													<?php } ?>
-
-												</td>
-
-												<td class="center"> <?php echo $row1['min_order_amount'];?></td>
-
-												<?php 
-												if(!empty($row1['max_order_amount']))
-												{
-												?>
-												<td class="center"> <?php echo $row1['max_order_amount'];?></td>
-												<?php } else{?>
-
-												<td class="center">-</td>
-													<?php } ?>
-													<td class="center"> <?php echo $row1['no_users'];?></td>
-
-												<td class="center"> <?php echo date("d-m-Y ", strtotime($row1['startdate']));?></td>
-												<td class="center"> <?php echo date("d-m-Y ", strtotime($row1['enddate']));?></td>
-												<td class="center"> <?php echo $status;?></td>
-												<td class="center"><a href="<?php echo base_url();?>admin/edit_promocode?idp=<?php echo $row1['id'];?>"> <i class="fa fa-pencil-square-o"></i></a>&nbsp;&nbsp;<a href="#" title="<?php echo $row1['id'];?>" class="delete"><i class="fa fa-trash-o "></i></a></td>
-
-												
-												
-											</tr>
-										  <?php } 
-										}else{ ?>
-										<tr class="odd gradeX"> 
-											<td class="center" colspan="6">No data available. </td>
-										</tr>		
-										<?php  	} ?>
-                                        </tbody>
-                                    </table>
                                 </div>
                             </div>
                         </div>
@@ -169,7 +95,7 @@
 </div>			
 <script>
  $(function () {
-$(document).on('click',"#example23 .delete",function(){		
+$(document).on('click',"#promoList .delete",function(){		
 	var r = confirm("Are you sure want to delete the Promo Code ");
 	if (r == true) {
 		var th=$(this);			
@@ -189,8 +115,8 @@ $(document).on('click',"#example23 .delete",function(){
 				  location.reload();
 				}
 				else{
-					$(".editbook").html('<p class="error">Error </p>');
-						setTimeout(function(){$(".editbook").hide(); }, 1500);
+					$(".editbook").html('<p class="error"></p>').find('p').text(cancel);
+						setTimeout(function(){$(".editbook").hide(); }, 6000);
 					}
 			}
 		});  								

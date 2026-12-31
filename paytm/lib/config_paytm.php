@@ -9,7 +9,7 @@
 
 */
 define('PAYTM_ENVIRONMENT', 'TEST'); // PROD
-define('PAYTM_MERCHANT_KEY', 'YourMerchantKey'); //Change this constant's value with Merchant key downloaded from portal
+define('PAYTM_MERCHANT_KEY', (string) getenv('PAYTM_MERCHANT_KEY')); //Change this constant's value with Merchant key downloaded from portal
 define('PAYTM_MERCHANT_MID', 'YourMerchantMID'); //Change this constant's value with MID (Merchant ID) received from Paytm
 define('PAYTM_MERCHANT_WEBSITE', 'WEBSTAGING'); //Change this constant's value with Website name received from Paytm
 

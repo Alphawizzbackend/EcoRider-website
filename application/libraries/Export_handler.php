@@ -41,7 +41,9 @@ class Export_handler
         }
         @ini_set('zlib.output_compression', 0);
         @ini_set('implicit_flush', 1);
-        @ob_end_flush();
+        while (ob_get_level() > 0) {
+            ob_end_clean(); // empty lines of an included file would come before the first column
+        }
 
         $output = fopen("php://output", 'w');
         

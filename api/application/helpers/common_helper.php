@@ -1412,10 +1412,26 @@ function get_form_error($error){
     
 
 	if (!function_exists('send_notification')) {
+
+	/**
+	 * What the apps read from the data of a push. Everything else stays on the server: some callers
+	 * hand over complete customer or driver rows, and a push passes through outside services.
+	 */
+	function push_data($data) {
+		$allowed = ['booking_id', 'id', 'type', 'sound_check', 'image', 'status', 'contact_id', 'sender_id', 'sender_type', 'sender_name', 'action_type', 'timestamp'];
+		$clean = [];
+		foreach ((array) $data as $key => $value) {
+			if (is_scalar($value) && in_array(strtolower($key), $allowed, true)) {
+				$clean[$key] = $value;
+			}
+		}
+		return $clean;
+	}
+
 	// function send_notification($fcmMsg, $registrationIDs_chunks, $data_book) {
     //     $ci     = & get_instance();
     //     $url = 'https://fcm.googleapis.com/fcm/send';
-    //     $server_key = "AAAAv0W7X5g:APA91bF--u_7Rloqa5foHjAAV8fHlSdFJS07z31Do-DLcxqrzyfiBuyLM43BFbllZjZXznxqTRO_jmP34N0xf8g856hW0s9P76Co9ephIE0rE5jcAeAfhJBvXQVZeSg1XBMWiNktG8Ic";
+    //     $server_key = "YOUR_FCM_SERVER_KEY";
 
     //     $fcmFields = [];
     //     $registrationIDs[] = $registrationIDs_chunks;
@@ -1483,6 +1499,7 @@ function get_form_error($error){
 		$title = $fcmMsg['title'];
 		$body = $fcmMsg['body'];
 
+		$data = push_data($data);
 		$data['type'] = $fcmMsg['type'] ?? "";
 		$data['sound_check'] = $fcmMsg['sound_check'] ?? "false";
 

@@ -3,7 +3,6 @@
 include "includes/admin_header.php";  ?>
 
     <link rel="stylesheet" href="//cdnjs.cloudflare.com/ajax/libs/bootstrap-select/1.6.3/css/bootstrap-select.min.css" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/3.3.7/css/bootstrap.min.css" />
     
 <script src="<?php echo base_url();?>assets/jquery-timepicker-min.js"></script>
 
@@ -25,7 +24,7 @@ include "includes/admin_header.php";  ?>
    <div class="col-md-7 align-self-center">
       <ol class="breadcrumb">
          <li class="breadcrumb-item"><a href="<?php echo base_url();?>admin/dashboard">Home</a></li>
-         <li class="breadcrumb-item">Cabs</li>
+         <li class="breadcrumb-item">Incentive</li>
          <li class="breadcrumb-item active">Add Joining Incentive & List</li>
       </ol>
    </div>

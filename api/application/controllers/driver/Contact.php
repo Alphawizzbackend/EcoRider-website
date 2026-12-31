@@ -16,12 +16,15 @@ class Contact extends REST_Controller
 	}
 
 	public function contact_email_post(){
-		$user_id = strip_tags($this->post('user_id'));
+		// The driver app sends the id as driver_id
+		$driver_id = (int) ($this->post('driver_id') ?: $this->post('user_id'));
 		$name = strip_tags($this->post('name'));
 		$email = strip_tags($this->post('email'));
 		$description = strip_tags($this->post('description'));
 		$userData = array(
-			'user_id' => $user_id,
+			'user_id' => $driver_id,
+			'driver_id' => $driver_id,
+			'user_type' => 'driver',
 			'name' => $name,
 			'email' => $email,
 			'description' => $description,

@@ -9,8 +9,8 @@
                 </div>
                 <div class="col-md-7 align-self-center">
                     <ol class="breadcrumb">
-                        <li class="breadcrumb-item"><a href="<?php echo base_url();?>admin/dashboard">Home</a></li>
-                        <li class="breadcrumb-item">FAQ</li>
+                        <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                        <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/faq">FAQ</a></li>
                         <li class="breadcrumb-item active">Edit</li>
                     </ol>
                 </div>
@@ -37,24 +37,38 @@
                         <div class="card">
                             <div class="card-body">
 								<!-- -->
-							<?php
-                              $id = $this->uri->segment(3);
-                              
-                              $query = $this->db->query("SELECT * FROM  need_help WHERE  id ='$id'");
-                              $row = $query->row('need_help');
-                            ?>
+							<?php if ($this->session->flashdata('item')) { $message = $this->session->flashdata('item'); ?>
+								<div class="<?= $message['class'] ?>"><?= html_escape($message['message']) ?></div>
+							<?php } ?>
 								<form action="<?php echo base_url();?>admin/updatefaq" role="form"  method="post" id="signupForm">
 								   <div class="row">
 								   <div class="col-md-6">
 									  <div class="form-group">
-										 <label for="exampleInputEmail1">Title</label>
-										 <input id="id" name="id"  class="form-control" type="hidden" value="<?php echo $id; ?>">
-										 <input id="signup-username" name="title" value="<?php echo $row->title; ?>"  class="form-control regcom sample" data-parsley-pattern="^[a-zA-Z]+$" data-parsley-minlength="6"  data-parsley-maxlength="15" 	 required="" placeholder="Title">
+										 <label>Question</label>
+										 <input name="id" type="hidden" value="<?= (int) $faq['id'] ?>">
+										 <input name="title" value="<?= html_escape($faq['title']) ?>" maxlength="255" class="form-control regcom" required>
 									  </div>
-									
+
 									  <div class="form-group">
-										 <label for="exampleInputEmail1">Description</label>
-										 <input type="text" name="description" value="<?php echo $row->description; ?>" class="form-control regcom " id="signup-email" placeholder="description" required="" >
+										 <label>Shown To</label>
+										 <select name="audience" class="form-control" required>
+											<option value="user" <?= $faq['audience'] !== 'driver' ? 'selected' : '' ?>>Customers (customer app)</option>
+											<option value="driver" <?= $faq['audience'] === 'driver' ? 'selected' : '' ?>>Drivers (driver app)</option>
+										 </select>
+									  </div>
+									  <?php if (isset($faq['is_active'])) { ?>
+									  <div class="form-group">
+										 <label>Status</label>
+										 <select name="is_active" class="form-control">
+											<option value="1" <?= $faq['is_active'] ? 'selected' : '' ?>>Shown</option>
+											<option value="0" <?= $faq['is_active'] ? '' : 'selected' ?>>Hidden</option>
+										 </select>
+									  </div>
+									  <?php } ?>
+
+									  <div class="form-group">
+										 <label>Answer</label>
+										 <textarea name="description" rows="8" class="form-control regcom" required><?= html_escape($faq['description']) ?></textarea>
 									  </div>
 									  
 									  
@@ -66,15 +80,11 @@
 								   </div>
 								  
                                     </div>
-                                </div>
-								   </div>
-								   </div>
 								</form>
 								<!-- -->
                             </div>
                         </div>
                     </div>
 				</div>
-			</div>		
-
-
+			</div>
+<?php include "includes/admin-footer.php"; ?>

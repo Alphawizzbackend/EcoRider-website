@@ -70,10 +70,6 @@
 							</div>
 
 						</div>
-                            <!-- <div class="form-group">
-								<label>From Date</label>
-								<input name="end_date" type="date" class="form-control " required value="<?= $inc['end_date']?>">
-							</div> -->
 
 <div class="col-md-6">
                             <div class="form-group">

@@ -45,8 +45,8 @@
 						   <?php   $query1 = $this->db->query(" SELECT * FROM `settings` order by id DESC ");
                            $row11 = $query1->row('settings');
                            $mesr = $row11->measurements;
-                           //$id = $_GET['idtaxi'];
-                             $id	 = $this->uri->segment(3);
+                           //$id = (int) $_GET['idtaxi'];
+                             $id	 = (int) $this->uri->segment(3);
                            $query = $this->db->query("SELECT * FROM  cabdetails WHERE  id ='$id'");
 
                            $row = $query->row('cabdetails'); 

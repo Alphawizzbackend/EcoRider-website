@@ -1,28 +1,12 @@
 <?php if ( ! defined('BASEPATH')) exit('No direct script access allowed');
 
-  // Allow from any origin
-	if (isset($_SERVER['HTTP_ORIGIN'])) {
-        header("Access-Control-Allow-Origin: {$_SERVER['HTTP_ORIGIN']}");
-        header('Access-Control-Allow-Credentials: true');
-        header('Access-Control-Max-Age: 86400');    // cache for 1 day
-    }
-
-	// Access-Control headers are received during OPTIONS requests
-	if ($_SERVER['REQUEST_METHOD'] == 'OPTIONS') {
-
-		if (isset($_SERVER['HTTP_ACCESS_CONTROL_REQUEST_METHOD']))
-			header("Access-Control-Allow-Methods: GET, POST, OPTIONS");         
-
-		if (isset($_SERVER['HTTP_ACCESS_CONTROL_REQUEST_HEADERS']))
-			header("Access-Control-Allow-Headers: {$_SERVER['HTTP_ACCESS_CONTROL_REQUEST_HEADERS']}");
-
-		exit(0);
-	}
 class web_service extends CI_Controller
 {
 	public function __construct()
 	{
 	parent::__construct();
+		// This service had no login: anyone could read and change bookings, drivers and balances. The apps use api/.
+		closed_page('This service is closed. Please use the EcoRider app.');
 
 		$this->load->helper('form');
 		$this->load->helper('url');
@@ -86,29 +70,8 @@ class web_service extends CI_Controller
 		}
 	}
 	public function social_login(){
-			
-			$postdata = file_get_contents("php://input");
-			$request = json_decode($postdata);
-			
-			$result = $this->model_web_service->social_login($request);
-			
-			if($result){
-				
-				$finresult = array( 'status'  => 'success','message' => 'Successfully Logged in', 'code'    => 'success' ,
-									'id'        => $result['id'],	'username'	=> $result['username'],
-									'token'		=> $this->token_gen( $result['username'] )
-									);
-				print json_encode($finresult);
-				
-			}else{
-				
-				$this->model_web_service->insert_user_social($request);
-				
-				$finresult = array( 'status'  => 'success','message' => 'Successfully registered','code'    => 'registered' ,
-													'token'			=> $this->token_gen( $request->Email )
-										);
-				print json_encode($finresult);	
-			}
+		// Switched off: it logged in anyone who knew an email address or mobile number.
+		echo json_encode(array('status' => 'failed', 'message' => 'This service is no longer available.', 'code' => 'Login failed'));
 	}
 	public function sign_up(){
 			
@@ -305,18 +268,8 @@ class web_service extends CI_Controller
 	}
 	
 	public function update_pwd(){
-			
-		$postdata = file_get_contents("php://input");
-		$request = json_decode($postdata);
-		
-		$request->token = $this->extract_token( $request->token );
-		
-		$result = $this->model_web_service->update_pwd($request);
-		
-		$finresult = array( 
-							'status'    => 'success', 
-						);
-		print json_encode( $finresult );
+		// Switched off: it changed a password without the current one. The app uses changePassword of the API.
+		echo json_encode(array('status' => 'failed', 'message' => 'This service is no longer available.', 'code' => 'Login failed'));
 	}
 	 public function paymentSuccess(){
 	    print_r($_POST); die();
@@ -634,23 +587,8 @@ class web_service extends CI_Controller
     
     public function update_driver_pwd(){
 			
-		$postdata = file_get_contents("php://input");
-		$request = json_decode($postdata);
-		
-		//$request->token = $this->extract_token( $request->token );
-		
-		$result = $this->model_web_service->update_driver_password($request);
-                
-                 if($result==1)
-                  {
-                  $finresult = array( 'status' => 'success', );
-                  }
-                  else{
-                    $finresult = array( 'status' => 'fail', );
-                   }
-		
-		 
-                print json_encode( $finresult );
+		// Switched off: it set a driver password without a login. Drivers use Forgot Password in the driver app.
+		print json_encode( array( 'status' => 'fail' ) );
 	}
 
 
@@ -1012,98 +950,25 @@ class web_service extends CI_Controller
     }
     /*Shajeer Callmycab driver app ends here*/
     
+    /**
+     * The old Paytm wallet callback is closed: it never checked Paytm's checksum, so a made-up
+     * request added driver wallet money without a payment. No app version in this project uses it.
+     */
     public function payment_success() {
-        $json = array();
-        
-		$json['success'] = false;
-		$json['message'] = 'Invalid request.';
-        if (isset($_POST) && count($_POST)>0 ){
-		    $driver = explode('-',$_POST['ORDERID']);
-		    $driver_id = $driver[1];
-    		$insert_data = array(
-    			'driver_id'	   => $driver_id,
-    			'cr_dr'	       => 1,
-			    'mid'	       => $_POST['MID'],
-    			'txn_id'	   => $_POST['TXNID'],
-    			'txn_amount'   => $_POST['TXNAMOUNT'],
-    			'payment_mode' => $_POST['PAYMENTMODE'],
-    			'currency'	   => $_POST['CURRENCY'],
-    			'txn_date'	   => $_POST['TXNDATE'],
-    			'status'	   => $_POST['STATUS'],
-    			'respcode'	   => $_POST['RESPCODE'],
-    			'respmsg'	   => $_POST['RESPMSG'],
-    			'gateway_name' => $_POST['GATEWAYNAME'],
-    			'bank_txn_id'  => $_POST['BANKTXNID'],
-    			'bank_name'	   => $_POST['BANKNAME'],
-    			'checksumhash' => $_POST['CHECKSUMHASH'],
-    			'date_added'   => date('Y-m-d H:i:s'),
-    			'date_modified' => date('Y-m-d H:i:s')
-    		);
-    		$this->db->insert('wallet_transaction', $insert_data);
-			
-			if($_POST['STATUS']=="TXN_SUCCESS"){
-				$json['success'] = true;
-				$json['message'] = 'Your money added successfully to your wallet..';
-				$this->db->query("UPDATE driver_details SET wallet_amount=wallet_amount+'".$_POST['TXNAMOUNT']."' where id='".$driver_id."'");
-			}
-			else{
-				$json['success'] = false;
-				$json['message'] = 'Something went wrong! Please try again later.';
-			}
-		}
-        $this->load->view('payment_success',$json);
+        $reference = isset($_POST['TXNID']) && is_string($_POST['TXNID']) ? substr(preg_replace('/[^A-Za-z0-9_-]/', '', $_POST['TXNID']), 0, 40) : '';
+        error_log('[BLOCKED_PAYMENT_PAGE] web_service/payment_success reference='.($reference === '' ? '-' : $reference));
+
+        show_error('This payment page is closed. No money was added to a wallet. If you have already paid, please contact support with your payment reference.', 410, 'Payment page is closed');
     }
     public function send_otp_recover_password(){
-        $json =array();
-        $json['success'] = false;
-        $json['message'] = "Something went wrong!!! Please try again later.";
-        $otp = rand (1,999999);   
-         
-	  
-        $message = "This SMS is sent to you by CAB in response to your request to recover your password. Your OTP is ".$otp.". For help, please contact us on 111 111 1111. ";
-        
-        $err = $this->send_otp2($message,$_POST['mobile_no'],$otp);
-        if ($err) {
-          $json['success'] = false;
-          $json['message'] = "Something went wrong!!! Please try again later.";
-        } else {
-            
-          $json['success'] = true;
-          $json['messages'] = $message;
-          $json['message'] = "SMS sent to your mobile number.";
-        }
+		// Switched off: it put the OTP in the answer and nothing ever checked it.
 		header('Content-Type: application/json');
-		echo json_encode($json);
-    }
+		echo json_encode(array('success' => false, 'message' => 'This service is no longer available. Please use Forgot Password in the app or on the website.'));
+	}
 	public function new_user_send_otp(){
-	    $json =array();
-        $json['success'] = false;
-        $json['message'] = "Something went wrong!!! Please try again later.";
-        
-        
-	    $user_data = $this->db->query("select * from userdetails where mobile='".$_POST['mobile_no']."'")->row();
-        if(count($user_data) >=  0) {
-             $json['message'] = "Valid mobile number.";
-            $otp = rand (1,999999);   
-            $message = "This SMS is sent to you by CAB in response to your request for New Account. Your OTP is ".$otp.". For help, please contact us on 7227 80 10 80. ";
-            $err = $this->send_otp2($message,$_POST['mobile_no'],$otp);
-            if ($err) {
-              $json['success'] = false;
-              $json['message'] = "Something went wrong!!! Please try again later.";
-            } else {
-              $json['success'] = true;
-              $json['message'] = "SMS sent to your mobile number.";
-            }
-           
-           
-            $json['success'] = true;
-        }else{
-           $json['message'] = "Mobile number already registered.";
-         
-        }
-        header('Content-Type: application/json');
-		echo json_encode($json);
-	    
+		// Switched off: no app uses it, the OTP was never checked and the number went into SQL unchecked.
+		header('Content-Type: application/json');
+		echo json_encode(array('success' => false, 'message' => 'This service is no longer available. Please use Forgot Password in the app or on the website.'));
 	}
 	public function send_otp2($message,$mobileno,$otp) {
 	    return true;
@@ -1584,53 +1449,23 @@ class web_service extends CI_Controller
 	}
 
 	public function userResetPassword(){
-        $json['message']    =   "Something went wrog!!! Please try again later.";
-        $json['success'] = false;
-	    
-	    //$data = json_decode(file_get_contents('php://input'), true);  //$_GET
-	  
-	    
-        if($_GET['user_id'] != null && $_GET['password']!=null){
-	      
-	        $this->db->query("UPDATE userdetails SET password='".md5($_GET['password'])."' where id='". $_GET['user_id'] ."'");
-	      
-            $json['message']    =   "Password reseted successfully.";
-            $json['success'] = true;
-        }
-	    
-	    header('Content-Type: application/json');
-	    echo json_encode($json);
+		// Switched off: anyone could set the password of any customer. The API checks an OTP first (forgot_password_send_otp).
+		header('Content-Type: application/json');
+		echo json_encode(array('success' => false, 'message' => 'This service is no longer available. Please use Forgot Password in the app or on the website.'));
 	}
 	public function driverResetPassword(){
         $json['message']    =   "Something went wrog!!! Please try again later.";
         $json['success'] = false;
 	    
-	    if($_GET['driver_id'] != null && $_GET['password']!=null){
-	      
-	        $this->db->query("UPDATE driver_details SET password='".$_GET['password']."' where id='". $_GET['driver_id'] ."'");
-	      
-            $json['message']    =   "Password reseted successfully.";
-            $json['success'] = true;
-        }
+	    // Switched off: anyone could set the password of any driver. Drivers use Forgot Password in the driver app.
 	    
 	    header('Content-Type: application/json');
 	    echo json_encode($json);
 	}
 	public function checkUserExists(){
-        $json['message'] = "Mobile number does not exists.";
-        $json['success'] = false;
-	    
-	    $data = json_decode(file_get_contents('php://input'), true);  //$_GET
-	  
-        $user_data = $this->db->query("select * from userdetails where mobile='".$data['mobile']."'")->row();
-        if(count($user_data) > 0) {
-            $json['user_id'] = $user_data->id;
-            $json['message'] = "Valid mobile number.";
-            $json['success'] = true;
-        }
-	    
-	    header('Content-Type: application/json');
-	    echo json_encode($json);
+		// Switched off: it gave the customer id for any mobile number, for the old password reset.
+		header('Content-Type: application/json');
+		echo json_encode(array('success' => false, 'message' => 'This service is no longer available. Please use Forgot Password in the app or on the website.'));
 	}
 	public function checkDriverExists(){
         $json['message'] = "Mobile number does not exists.";

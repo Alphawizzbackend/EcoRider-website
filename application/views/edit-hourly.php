@@ -34,7 +34,7 @@
                         <!-- form start -->
                         <div class="editbook"></div>
                         <?php
-                           $id = $_GET['id5'];
+                           $id = (int) $_GET['id5'];
                            
                            $query = $this->db->query("SELECT * FROM  bookingdetails WHERE  id ='$id'");
                            $row = $query->row('bookingdetails');

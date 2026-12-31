@@ -18,6 +18,13 @@ class Export extends CI_Controller
     	$this->load->helper('url');
     	$this->load->library('email');
     	session_start();
+
+    	// driver data: only for a logged-in admin (trusted server-side session, not the cookie)
+    	$admin_id = isset($_SESSION['admin_id']) ? (int) $_SESSION['admin_id'] : 0;
+    	$admin = $admin_id > 0 ? $this->db->select('role')->where('id', $admin_id)->get('adminlogin')->row() : null;
+    	if (!$admin || $admin->role != 'admin') {
+    		redirect('admin/index');
+    	}
 	}
 
 	// public function index()
@@ -94,7 +101,7 @@ class Export extends CI_Controller
 			'Car Type',
 		);
 
-		$query = "SELECT id, name, username, password, phone, email, car_no, license_no, rc_no, insurance_no, car_type FROM driver_details ORDER BY id DESC";
+		$query = "SELECT id, name, user_name, '' AS password, phone, email, car_no, license_no, '' AS rc_no, insurance_no, car_type FROM driver_details ORDER BY id DESC";
 		
 		$this->export_handler->stream_csv($query, 'cabservices', $headers);
 	}
@@ -102,85 +109,16 @@ class Export extends CI_Controller
 	public function import(){
 	      $this->load->view('import_excel',array('error'=>''));
 	}
-	public function importdata(){
-	    $filename=$_FILES["import_file"]["tmp_name"];
-		if($_FILES["import_file"]["size"] > 0)
-		  {
-		     
-			//echo "<pre>";
-			$file = fopen($filename, "r");
-			  $count = 0 ;
-			   
-			 while (($csvData = fgetcsv($file, 10000, ",")) !== FALSE)
-			 {
-			    $export = array();
-			    $update = array();
-				if($count != 0 ){
-				   
-				    $c = $this->db->query("select * from driver_details where phone='".$csvData[4]."'")->result_array();
-				    $car = $this->db->query("SELECT * FROM `car_categories` where car_type like '%".$csvData[10]."%'")->row();
-				    if(count($c) > 0){	
-						
-				    $export = array(
-        		        "name"      =>  $csvData[1],
-                            "user_name"  =>  $csvData[2],
-                            //"password"  =>  $csvData[3],
-                            "phone"         =>  $csvData[4],
-                            "email"         =>  $csvData[5],
-                            "car_no"        =>  $csvData[6],
-                            "license_no"    =>  $csvData[7],
-                            "rc_no"         =>  $csvData[8],
-                            "car_type_id"   =>  $car->id,
-                            "insurance_no"  =>  $csvData[9],
-                            "address"=>'',
-                            "gender"=>'',
-                            "dob"=>'',
-                            "anniversary_date"=>'',
-                            "wallet_amount"=>'',
-                            "user_status"=>'',
-                            "type"=>'',
-                            "rating"=>0,
-                            "device_id"=>'1',
-                            "car_type"       =>  $csvData[10],
-        		    );
-        		       $this->db->where('phone',$csvData[4]);
-				      $this->db->update("driver_details",$export); 
-				    }else{
-				        $update= array(
-            		        "name"      =>  $csvData[1],
-                            "user_name"  =>  $csvData[2],
-                            "password"  =>  $csvData[3],
-                            "phone"         =>  $csvData[4],
-                            "email"         =>  $csvData[5],
-                            "car_no"        =>  $csvData[6],
-                            "license_no"    => $csvData[7],
-                            "rc_no"         =>  $csvData[8],
-                            "car_type_id"=>        $car->id,
-                            "insurance_no"  => $csvData[9],
-                            "address"=>'',
-                            "gender"=>'',
-                            "dob"=>'',
-                            "anniversary_date"=>'',
-                            "wallet_amount"=>'',
-                            "user_status"=>'',
-                            "type"=>'',
-                            "rating"=>0,
-                            "device_id"=>'1',
-                            "car_type"       =>  $csvData[10],
-            		    );
-            		  
-            		    $this->db->insert("driver_details",$update);
-            		       
-            		   
-				    }
-				}
-				$this->session->set_flashdata('item','done');
-			    $count++;
-			 }
-			fclose($file);
-		} 
-		redirect("admin/import");
-	}
+	public function importdata()
+	{
+		$this->load->model('model_admin');
+        if (!empty($_FILES['import_file']['size']) && is_uploaded_file($_FILES['import_file']['tmp_name'])) {
+            $done = $this->model_admin->import_drivers($_FILES['import_file']['tmp_name']);
+            $this->session->set_flashdata('item', 'done');
+            $this->session->set_flashdata('error_false', $done['added'] . ' added, ' . $done['updated'] . ' updated, ' . $done['skipped'] . ' skipped');
+        }
+        redirect("admin/import");
+    }
 
 }
 

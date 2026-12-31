@@ -41,7 +41,7 @@
                <!-- -->
                <form role="form" method="post" id="taxi_reg" name="taxi_reg">
                   <div class="row">
-				  <?php   $id = $_GET['idp'];
+				  <?php   $id = (int) $_GET['idp'];
                            $query = $this->db->query("SELECT * FROM  places WHERE  id ='$id'");
                            $row = $query->row('places'); ?>
                      <div class="col-md-6">

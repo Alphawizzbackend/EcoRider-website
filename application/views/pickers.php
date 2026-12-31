@@ -1,5 +1,5 @@
 <input class="form-control regcom basicExample times"  id="signup-email">
-<?php  $date= $_POST['date'];
+<?php  $date = isset($_POST['date']) && is_string($_POST['date']) ? $_POST['date'] : '';
  date_default_timezone_set("Asia/Kolkata"); 
  $current_date = date('h:ia',strtotime('30 minute'));
  $current_time = strtotime($current_date);

@@ -38,7 +38,7 @@
                     <div class="card-body">
                         <!-- -->
                         <?php
-                        $id = $_GET['id2'];
+                        $id = (int) $_GET['id2'];
 
                         $query = $this->db->query("SELECT * FROM  surge_charge WHERE  id ='$id'");
                         $row = $query->row('search');

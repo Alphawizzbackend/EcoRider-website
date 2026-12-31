@@ -450,17 +450,25 @@ $get_lang=getLanguageForsite();
                         <div class="modal-header modal-header-1">
                             <img class="cl-mdl" src="<?php echo base_url();?>assets/img/callback/1.png" class="close" data-dismiss="modal" /> </button>
                             <h4 class="modal-title call-bck-title"> Forgot Your Password</h4>
-                            <p>We'll send you a link to reset your password</p>
+                            <p>We'll send an OTP to reset your password</p>
                         </div>
                         <div class="modal-body">
-                           <form id="" action="" method="post" class="validate" data-parsley-validate autocomplete="off">
-                            <input type="email" class="form-control bg_wht wdt_total zip_code botm_inr hght_inr bot_low" placeholder="Email" name="femail" id="femail" data-parsley-trigger="change" required>
+                           <form id="forgot_form" action="" method="post" autocomplete="off">
+                            <input type="text" class="form-control bg_wht wdt_total zip_code botm_inr hght_inr bot_low" placeholder="Registered email or mobile number" id="femail" maxlength="100">
+                            <div class="forgot_step2" style="display:none"><br>
+                            <input type="text" class="form-control bg_wht wdt_total zip_code botm_inr hght_inr bot_low" placeholder="OTP" id="forgot_otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+                            </div>
+                            <div class="forgot_step3" style="display:none"><br>
+                            <input type="password" class="form-control bg_wht wdt_total zip_code botm_inr hght_inr bot_low" placeholder="New password" id="forgot_password" autocomplete="new-password" maxlength="72"><br>
+                            <input type="password" class="form-control bg_wht wdt_total zip_code botm_inr hght_inr bot_low" placeholder="Confirm new password" id="forgot_confirm" autocomplete="new-password" maxlength="72">
+                            </div>
                            <br>
                            <div class="alert_bar"></div>
                  <!--  <button class="find_str fnd_log margn_low" id="land_logforget" type="button">Reset Password</button> -->
                     <div class="errormsgdown"></div>
                  <button class="btn btn-default btn-snd-callback" 
-                 id="land_logforget" type="button">Reset Password</button>
+                 id="land_logforget" type="button">Send OTP</button>
+                 <a href="#" id="forgot_restart" style="display:none">Start again</a>
                                
 
                   <br>

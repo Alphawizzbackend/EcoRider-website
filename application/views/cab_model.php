@@ -7,13 +7,12 @@
     <!-- ============================================================== -->
     <div class="row page-titles">
         <div class="col-md-5 align-self-center">
-            <h3 class="text-themecolor">Vehicle Type</h3>
+            <h3 class="text-themecolor">Vehicle types</h3>
         </div>
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                <li class="breadcrumb-item">Cabs</li>
-                <li class="breadcrumb-item active">Add cab</li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                <li class="breadcrumb-item active">Vehicle types</li>
             </ol>
         </div>
         <div class="">
@@ -137,96 +136,41 @@
             <div class="col-12 bottom_pagination">
                 <div class="card">
                     <div class="card-body">
-                        <div class="table-responsive m-t-40">
-                            <table id="example232" class="display nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
-                                <thead>
-                                    <tr>
-                                        <th>Model Id </th>
-                                        <th>Vehicle Model Name</th>
-                                        <th>Transmission Type</th>
-                                        <!-- <th>Per Hour Charges</th>
-                                        <th>Per Hour Night Charges</th>
-                                        <th>Per Hour Overtime Charges</th> -->
-                                        <th>Trip Type</th>
-                                        <th>Car Image</th>
-                                        <th>Status</th>
-                                        <th>Action</th>
+                        <div><?php $this->load->view('partials/list_filter', array('list' => $list)); ?>
+<div class="table-responsive">
+<table id="vehicleList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
+<thead>
+<tr>
+<th class="ui-main ui-fix">Model Id</th>
+<th class="ui-main ui-fix">Vehicle Model Name</th>
+<th class="ui-main">Transmission Type</th>
+<th class="ui-main">Trip Type</th>
+<th class="ui-main">Car Image</th>
+<th class="ui-main">Status</th>
+<th class="ui-main ui-act">Action</th>
+</tr>
+</thead>
+<tbody>
+<?php foreach ($list['rows'] as $row1) { ?>
+<tr id="tr_<?= (int) $row1['id'] ?>">
+<td class="center"><?= Admin_list::e($row1['id']) ?></td>
+<td class="center"><?= Admin_list::e($row1['car_model']) ?></td>
+<td class="center"><?= Admin_list::e(ucfirst((string) $row1['transmission_type'])) ?></td>
+<td class="center"><?= Admin_list::e($row1['trip_type_name'] ?? '-') ?></td>
+<td class="center"><?php if (!empty($row1['car_image'])) { ?><img loading="lazy" src="<?= base_url('upload/customer_profiles') . '/' . Admin_list::e($row1['car_image']) ?>" alt="Car Image" style="max-height: 60px;"><?php } else { ?>No Image<?php } ?></td>
+<td class="center"><a class="ui-status <?= $row1['status'] == '1' ? 'is-active' : 'is-inactive' ?> waves-effect" href="javascript:void(0);" title="<?= $row1['status'] == '1' ? 'Active' : 'Inactive' ?>, click to change"
+    onclick="sweetalert('<?= (int) $row1['id'] ?>', '<?= (int) $row1['status'] ?>', '<?= base_url('admin/updateStatus12') ?>', 'car_model', 'status', '<?= $row1['status'] == '1' ? 'Deactivated' : 'Activated' ?>', 'id');"><?= $row1['status'] == '1' ? 'Active' : 'Inactive' ?></a></td>
+<td class="center"><a class="btn btn-sm" title="Update" href="<?= base_url() ?>admin/edit_model/<?= (int) $row1['id'] ?>"><i class="fa-solid fa-pen"></i> Edit</a></td>
+</tr>
+<?php }
+if (!$list['rows']) { ?>
+<tr><td colspan="7" class="text-center">No records match.</td></tr>
+<?php } ?>
+</tbody>
+</table>
+</div>
+<?php $this->load->view('partials/list_pager', array('list' => $list)); ?>
 
-
-                                    </tr>
-                                </thead>
-                                <?php
-
-                                $userdetails = array();
-
-                                $this->db->select('*');
-                                $this->db->from('driver_details dd');
-                                $this->db->join('driver_login dl', 'dd.id = dl.driver_details_id', 'left');
-                                $this->db->where('dl.is_online', 1);
-                                $this->db->order_by('dl.driver_login_id', 'DESC');
-
-                                $query = $this->db->get();
-                                $userdetails = $query->result_array();
-                                ?>
-                                <tbody>
-                                    <?php $i = 0;
-                                    if (isset($car_details) && $car_details != null) {
-                                        foreach ($car_details as $car_dtls) {; ?>
-                                            <tr class="odd gradeX" id="tr_<?= $car_dtls->id ?>">
-                                                <td class="center"> <?php echo ++$i; ?></td>
-                                                <td class="center"> <?php echo $car_dtls->car_model; ?></td>
-                                                <td class="center"> <?php echo ucfirst($car_dtls->transmission_type); ?></td>
-                                                <!-- <td class="center"> <?php echo $car_dtls->per_hour_charges ?? '';  ?></td>
-                                                <td class="center"> <?php echo $car_dtls->per_hour_night_charges ?? ''; ?></td>
-                                                <td class="center"> <?php echo $car_dtls->per_hour_overtime_charges ?? ''; ?></td> -->
-                                                <td class="center"> <?php echo $car_dtls->trip_type_name; ?></td>
-                                                <td class="center">
-                                                    <?php if (!empty($car_dtls->car_image)) { ?>
-                                                        <img src="<?php echo base_url('upload/customer_profiles/' . $car_dtls->car_image); ?>" alt="Car Image" style="max-height: 60px;">
-                                                    <?php } else { ?>
-                                                        No Image
-                                                    <?php } ?>
-                                                </td>
-
-
-                                                <td class="center">
-                                                    <?php
-                                                    $table = 'car_model';
-                                                    $field = 'status';
-                                                    $idField = 'id';
-                                                    $urls = base_url('admin/updateStatus12');
-
-                                                    if ($car_dtls->status == '1') {
-                                                        $succ_msg = "Deactivated";
-                                                    ?>
-                                                        <a class="btn btn-primary waves-effect" href="javascript:void(0);" onclick="sweetalert('<?= $car_dtls->id ?>','<?= $car_dtls->status ?>','<?= $urls ?>', '<?= $table ?>',' <?= $field ?>', '<?= $succ_msg ?>', '<?= $idField ?>');" title="Active">Active</a>
-                                                    <?php   } else {
-                                                        $succ_msg = 'Activated';
-                                                    ?>
-
-                                                        <a class="btn btn-danger waves-effect" href="javascript:void(0);" onclick="sweetalert('<?= $car_dtls->id ?>','<?= $car_dtls->status ?>','<?= $urls ?>', '<?= $table ?>',' <?= $field ?>', '<?= $succ_msg ?>', '<?= $idField ?>');" title="Deactive">Deactive</a>
-                                                    <?php   }
-                                                    ?>
-                                                </td>
-
-                                                <td class="center"><a title="Update" href="<?php echo base_url(); ?>admin/edit_model/<?php echo $car_dtls->id; ?>"><i class="fa fa-pencil-square-o"></i></a>&nbsp;&nbsp;
-                                                    <!--  <a href="#" title="Delete" class="delete">
-											<i class="fa fa-trash-o "></i></a> -->
-                                                    <a href="<?php echo base_url(); ?>admin/delete_car_model/<?php echo $car_dtls->id; ?>" title="Delete" onclick="return confirm('Are you sure delete?')"><i class="fa fa-trash-o d-none"></i>
-                                                    </a>
-
-                                                    <!-- <a href="#" title="<?php echo $car_dtls->id; ?>" class="delete"><i class="fa fa-trash-o "></i>
-                                                    </a> -->
-                                                </td>
-                                            </tr>
-                                        <?php }
-                                    } else { ?>
-                                        <tr class="odd gradeX">
-                                            <td class="center" colspan="6">No data available. </td>
-                                        </tr>
-                                    <?php      } ?>
-                                </tbody>
-                            </table>
                         </div>
                     </div>
                 </div>
@@ -250,8 +194,8 @@
 });*/
 
 
-    $(document).on('click', "#example23 .delete", function() {
-        var r = confirm("Are you sure want to delete the driver details ");
+    $(document).on('click', "#vehicleList .delete", function() {
+        var r = confirm("Delete this vehicle? This cannot be undone.");
         if (r == true) {
             var th = $(this);
             var id = $(this).attr('title');

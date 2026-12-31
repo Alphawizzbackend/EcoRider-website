@@ -2,15 +2,15 @@
     <div class="page-wrapper">
         <div class="row page-titles">
             <div class="col-md-5 align-self-center">
-                <h3 class="text-themecolor"> User Details </h3>
+                <h3 class="text-themecolor">Customers</h3>
             </div>
             <div class="col-md-7 align-self-center">
                 <ol class="breadcrumb">
-                    <li class="breadcrumb-item"><a href="<?php echo base_url();?>admin/dashboard">Home</a></li>
-                    <li class="breadcrumb-item">UM</li>
-                    <li class="breadcrumb-item active">View All</li>
+                    <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                    <li class="breadcrumb-item active">Customers</li>
                 </ol>
             </div>
+            <?php if (!empty($admin_ui_add)) { ?><div class="ui-title-actions"><a class="btn btn-primary" href="<?= base_url() . $admin_ui_add[0] ?>"><i class="fa-solid fa-plus" aria-hidden="true"></i> <?= $admin_ui_add[1] ?></a></div><?php } ?>
             
         </div>
         <!-- ============================================================== -->
@@ -38,85 +38,56 @@
                 <div class="col-12 bottom_pagination">
                     <div class="card">
                         <div class="card-body">
-                            <div class="table-responsive m-t-40">
-                                <table id="example231" class="display nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
-                                    <thead>
-                                        <tr>
-                                            <tr>
-                                            <th>Id</th>
-                                            <th>Username</th>
-                                            <th>Mobile</th>
-                                            <th>Email</th>
-                                            <th>Gender</th>
-                                            <th>Referral Code</th>
-                                            <th>Wallet Point</th>
-                                            <th>Image</th>
-                                            <!-- <th>Status</th> -->
-                                            <th>Action</th>
-                                        </tr>
-                                    </thead>
-                                    <?php  $query1 = $this->db->query("SELECT * FROM  userdetails order by id Desc");
-                                        
-                                        ?>
-
-                                    <tbody>
-                                    <?php $i=1; foreach($query1->result_array('userdetails ') as $row1){ ?>
-                                    <tr class="odd gradeX" >
-                                    <td class="center"> <?php echo $i;?></td>
-                                        <td class="center"> <?php echo $row1['username'];?></td>
-                                        <td class="center"> <?php echo $row1['mobile'];?></td>
-                                        <td class="center"> <?php echo $row1['email'];?></td>
-                                        <td class="center"> <?php echo $row1['gender'];?></td>
-                                        <td class="center"> <?php echo $row1['referral_code'];?></td>
-                                        <td class="center"> <?php echo $row1['wallet_amount'];?></td>
-                                        
-                                        <?php
-                                            $user_image="no-image-icon-6.png";
-                                        if(!empty($row1['user_image']))
-                                            $user_image=$row1['user_image'];
-                                        ?>
-                                        <td class="center" > <img data-enlargable src="<?php echo base_url('upload/customer_profiles')."/".$user_image;?>" width="100px" height="100px" >
-
-
-                                                
-                                        </td>
-                                        <!-- status -->
-
-                                        <!-- <td class="center">  
-                                            <?php 
-                                            // print_r('query1');die;  
-                                            $table='query1';
-                                            $field='is_active';
-                                            $idField='id';
-                                            $urls = base_url('admin/updateStatus2');
-
-                                            if($row1['is_active']=='1'){
-                                            $succ_msg="Activated";
-                                            ?>
-                                            <a class="btn btn-primary waves-effect" href="javascript:void(0);" onclick="sweetalert('<?= $row1['driver_id']?>','<?=$row1['is_active']?>','<?= $urls?>', '<?= $table ?>',' <?= $field ?>', '<?= $succ_msg ?>', '<?= $idField ?>');" title="Active">Active</a>
-                                            <?php   }else{ 
-                                                $succ_msg='Deactivated';
-                                            ?>
-                                            
-                                            <a class="btn btn-danger waves-effect" href="javascript:void(0);" onclick="sweetalert('<?= $row1['driver_id']?>','<?=$row1['is_active']?>','<?= $urls?>', '<?= $table ?>',' <?= $field ?>', '<?= $succ_msg ?>', '<?= $idField ?>');" title="Deactive">Deactive</a>
-                                            <?php   }
-                                            ?>
-                                        <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#exampleModal" data-id="<?= $row1['driver_id'] ?>" id="comment2" >Reject Profile</button>
-
-                                        </td> -->
-
-                                        <!-- status -->
-
-                                        <td class="center">
-                                            <a class="btn" title="View booking" href="<?php echo base_url();?>admin/view_user_id_booking?iduser=<?php echo $row1['id'];?>"><i class="fa-solid fa-users-viewfinder fa-lg"></i>
-                                            <a class="btn"  title="Update" href="<?php echo base_url();?>admin/edit_user?id2=<?php echo $row1['id'];?>"><i class="fa-solid fa-square-pen fa-lg"></i></a>&nbsp;&nbsp;
-                                                <a href="<?php echo base_url();?>admin/delete/<?php echo $row1['id'];?>" title="Delete"  onclick="return confirm('Are you sure delete?')" ><i class="fa-solid fa-trash-can fa-lg"></i>
-                                                </a>
-                                        </td>
-                                    </tr>
-                                    <?php 	$i++;} ?> 
-                                    </tbody>
-                                </table>
+                            <?php $this->load->view('partials/list_filter', array('list' => $list)); ?>
+<div class="table-responsive">
+<table id="customerList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
+<thead>
+<tr>
+<th class="ui-main ui-fix">ID</th>
+<th class="ui-main ui-fix">Username</th>
+<th class="ui-main">Mobile</th>
+<th>Email</th>
+<th class="ui-main">City</th>
+<th class="ui-main ui-num">Wallet Point</th>
+<th>Gender</th>
+<th>Referral Code</th>
+<th>Image</th>
+<th class="ui-main ui-act">Action</th>
+</tr>
+</thead>
+<tbody>
+<?php foreach ($list['rows'] as $row1) { ?>
+<tr>
+<td class="center"><?= Admin_list::e($row1['id']) ?></td>
+<td class="center"><?= Admin_list::e($row1['username']) ?></td>
+<td class="center"><?= Admin_list::e($row1['mobile']) ?></td>
+<td class="center"><?= Admin_list::e($row1['email']) ?></td>
+<td class="center"><?= Admin_list::e($row1['city_name'] ?? '-') ?></td>
+<td class="center"><?= Admin_list::e($row1['wallet_amount']) ?></td>
+<td class="center"><?= Admin_list::e($row1['gender']) ?></td>
+<td class="center"><?= Admin_list::e($row1['referral_code']) ?></td>
+<td class="center"><img data-enlargable loading="lazy" src="<?= base_url('upload/customer_profiles') . '/' . Admin_list::e(!empty($row1['user_image']) ? $row1['user_image'] : 'no-image-icon-6.png') ?>" width="60" height="60" alt=""></td>
+<td class="center">
+<a class="btn btn-sm" title="View booking" href="<?= base_url() ?>admin/view_user_id_booking?iduser=<?= (int) $row1['id'] ?>"><i class="fa-solid fa-route"></i> Rides</a>
+<a class="btn btn-sm" title="Update" href="<?= base_url() ?>admin/edit_user?id2=<?= (int) $row1['id'] ?>"><i class="fa-solid fa-pen"></i> Edit</a>
+<div class="ui-row-menu">
+<button type="button" class="btn btn-sm" title="More actions" aria-label="More actions" aria-expanded="false"><i class="fa-solid fa-ellipsis"></i></button>
+<div class="ui-row-items">
+<a class="btn btn-sm" title="Transactions" href="<?= base_url() ?>admin/user_transaction_history/<?= (int) $row1['id'] ?>"><i class="fa-solid fa-receipt"></i> Transactions</a>
+<a class="btn btn-sm is-danger" href="<?= base_url() ?>admin/delete/<?= (int) $row1['id'] ?>" title="Delete" data-name="<?= Admin_list::e($row1['username']) ?>" onclick="return confirm('Delete customer ' + this.dataset.name + '? The personal data is erased and money in the wallet is lost. This cannot be undone.')"><i class="fa-solid fa-trash-can"></i> Delete</a>
+</div>
+</div>
+</td>
+</tr>
+<?php }
+if (!$list['rows']) { ?>
+<tr><td colspan="10" class="text-center">No records match.</td></tr>
+<?php } ?>
+</tbody>
+</table>
+</div>
+<?php $this->load->view('partials/list_pager', array('list' => $list)); ?>
+<div>
                             </div>
                         </div>
                     </div>

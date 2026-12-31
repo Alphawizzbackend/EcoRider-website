@@ -1,6 +1,6 @@
 <input type="text" class="field4 basicExample times common" id="pickuptime " name="pickuptime " placeholder="">
 <?php 
-$date= $_POST['date'];
+$date = isset($_POST['date']) && is_string($_POST['date']) ? $_POST['date'] : '';
 date_default_timezone_set("Asia/Kolkata"); 
 $current_date = date('h:ia',strtotime('30 minute'));
 $current_time = strtotime($current_date);

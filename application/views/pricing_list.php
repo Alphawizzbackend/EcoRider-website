@@ -117,13 +117,12 @@ else{
     <div class="container-fluid">
         <div class="row page-titles">
             <div class="col-md-5 align-self-center">
-                <h3 class="text-themecolor"> Add Price & List</h3>
+                <h3 class="text-themecolor">Pricing</h3>
             </div>
             <div class="col-md-7 align-self-center">
                 <ol class="breadcrumb">
-                    <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                    <li class="breadcrumb-item">Price</li>
-                    <li class="breadcrumb-item active">Add Price & List</li>
+                    <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                    <li class="breadcrumb-item active">Pricing</li>
                 </ol>
             </div>
             <div class="">
@@ -233,7 +232,7 @@ else{
                                                     $idField = 'id';
                                                     $urls = base_url('admin/updateStatus1');
 
-                                                    if ($car_dtls->status == '1') {
+                                                    if (isset($car_dtls->status) && $car_dtls->status == '1') {
                                                         $succ_msg = "Deactivated";
                                                     ?>
                                                         <a class="btn btn-primary waves-effect" href="javascript:void(0);" onclick="sweetalert('<?= $car_dtls->id ?>','<?= $car_dtls->status ?>','<?= $urls ?>', '<?= $table ?>',' <?= $field ?>', '<?= $succ_msg ?>', '<?= $idField ?>');" title="Active">Active</a>
@@ -241,7 +240,7 @@ else{
                                                         $succ_msg = 'Activated';
                                                     ?>
 
-                                                        <a class="btn btn-danger waves-effect" href="javascript:void(0);" onclick="sweetalert('<?= $car_dtls->id ?>','<?= $car_dtls->status ?>','<?= $urls ?>', '<?= $table ?>',' <?= $field ?>', '<?= $succ_msg ?>', '<?= $idField ?>');" title="Deactive">Deactive</a>
+                                                        <a class="btn btn-danger waves-effect" href="javascript:void(0);" onclick="sweetalert('<?= $car_dtls->id ?>','<?= isset($car_dtls->status) ? $car_dtls->status : '' ?>','<?= $urls ?>', '<?= $table ?>',' <?= $field ?>', '<?= $succ_msg ?>', '<?= $idField ?>');" title="Deactive">Deactive</a>
                                                     <?php   }
                                                     ?>
                                                 </td> -->
@@ -254,8 +253,7 @@ else{
 
                                                         
                                                         
-                                                <td class="center"><a title ="Update" href="<?= base_url('admin/edit_pricing?edit_id='.$car_dtls->id);?>">
-                                                <i class="fa fa-pencil-square-o"></i></a>&nbsp;&nbsp;
+                                                <td class="center"><a class="btn btn-sm" title ="Update" href="<?= base_url('admin/edit_pricing?edit_id='.$car_dtls->id);?>"><i class="fa-solid fa-pen"></i> Edit</a>
                                               
                                                 		</td> 
 <!-- 

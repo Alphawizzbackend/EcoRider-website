@@ -3,7 +3,6 @@
 include "includes/admin_header.php";  ?>
 
       <link rel="stylesheet" href="//cdnjs.cloudflare.com/ajax/libs/bootstrap-select/1.6.3/css/bootstrap-select.min.css" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/3.3.7/css/bootstrap.min.css" />
 <style>
 .btn-group label {
     color: #000000 !important;
@@ -76,7 +75,7 @@ include "includes/admin_header.php";  ?>
 						</div>
 						<div class="col-md-6">
                             <div class="form-group">
-								<label>From Date</label>
+								<label>End Date</label>
 								<input name="end_date" type="date" id="datepicker1" class="form-control " required value="<?= $inc['end_date']?>" onclick="test12(this);">
 							</div>
 						</div>
@@ -115,7 +114,9 @@ include "includes/admin_header.php";  ?>
                             // $query1 = $this->db->query("SELECT * FROM driver_details dd ");
                             // $driver_details  = $query1->result_array('driver_details');
 
-                            $query1 = $this->db->query("SELECT *,driver_details.id as driver_id FROM  wallet_transaction join driver_details on driver_details.id=wallet_transaction.driver_id where wallet_transaction.incentive_bounus_status='1' group by wallet_transaction.driver_id ");
+                            // the drivers already on this incentive must stay selectable
+                            $current_drivers = implode(',', array_map('intval', explode(',', $inc['driver_id'])));
+                            $query1 = $this->db->query("SELECT * FROM driver_details where id in (select driver_id from wallet_transaction where incentive_bounus_status='1') or id in ($current_drivers)");
                             $driver_details  = $query1->result_array('driver_details');
            
                       $driver_id = explode(",",$inc['driver_id']);

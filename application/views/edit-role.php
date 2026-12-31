@@ -64,7 +64,7 @@ if($this->session->userdata('username-admin') ||   $this->input->cookie('usernam
                             <div class="row">
                                 <div class="col-lg-6">
                                 <?php
-								  $id = $_GET['r_id'];
+								  $id = (int) $_GET['r_id'];
 								  		  
 						$this->db->select('C.id,C.rol_id,B.rolename as rolename,A.pages as pages,C.page_id');
 $this->db->from('pages A');// I use aliasing make joins easier

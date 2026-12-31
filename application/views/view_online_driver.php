@@ -7,7 +7,7 @@
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
                 <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                <li class="breadcrumb-item">DM</li>
+                <li class="breadcrumb-item">Driver Management</li>
                 <li class="breadcrumb-item active">View All</li>
             </ol>
         </div>

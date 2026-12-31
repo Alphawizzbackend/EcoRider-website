@@ -4,6 +4,8 @@ class Payment extends CI_Controller {
 
 	public function __construct() {
 		parent::__construct();
+		// A booking was marked as paid without asking the payment company, for any booking number
+		closed_page('Paying on this website is closed. Nothing was charged. Please pay in the EcoRider app. If you have already paid, contact support with your payment reference.');
 		$this->load->library('paypal_lib');
 		$this->load->library('Authorize_net');
 		$this->load->library('Braintree_lib');

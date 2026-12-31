@@ -82,14 +82,12 @@
 <div class="page-wrapper">
     <div class="row page-titles">
         <div class="col-md-5 align-self-center">
-            <h3 class="text-themecolor">
-                <i class="fas fa-bell"></i> Push Notifications
-            </h3>
+            <h3 class="text-themecolor">Notifications</h3>
         </div>
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                <li class="breadcrumb-item active">Push Notifications</li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                <li class="breadcrumb-item active">Notifications</li>
             </ol>
         </div>
     </div>
@@ -99,7 +97,7 @@
         <?php if (($this->session->flashdata('item'))) {
             $message = $this->session->flashdata('item'); ?>
             <div id="flash-alert" class="alert alert-success alert-dismissible fade show" role="alert" style="margin-bottom:15px;">
-                <?php echo htmlspecialchars($message['message']); ?>
+                <?php echo strip_tags($message['message'], '<br>'); ?>
                 <button type="button" id="flash-close" class="close" style="float:right;font-size:1.4rem;font-weight:700;line-height:1;background:none;border:none;cursor:pointer;" aria-label="Close">&times;</button>
             </div>
         <?php } ?>
@@ -165,33 +163,15 @@
                                             <input type="text" id="userSearch" class="form-control" placeholder="Search users by name or phone...">
                                         </div>
 
+                                        <small class="text-muted d-block mb-2">Up to 20 passengers and 20 drivers are shown. Type a name or phone number to find others.</small>
+
                                         <div id="usersList" style=" overflow-y: auto; border: 1px solid #ddd; padding: 10px; background: white;">
                                             <div class="user-category">
                                                 <h6 class="text-primary">
                                                     <i class="fas fa-user"></i> Passengers
                                                     <small class="text-muted">(<span id="passengerCount">0</span>)</small>
                                                 </h6>
-                                                <div id="passengersContainer">
-                                                    <?php
-                                                    $passengers = $this->db->query("
-                                                        SELECT id, username as name, mobile as phone, 'passenger' as type 
-                                                        FROM userdetails 
-                                                        ORDER BY username
-                                                    ")->result_array();
-
-                                                    foreach ($passengers as $passenger): ?>
-                                                        <div class="user-option" data-user-id="<?php echo $passenger['type'] . '_' . $passenger['id']; ?>" data-type="passenger" data-name="<?php echo $passenger['name']; ?>" data-phone="<?php echo $passenger['phone']; ?>">
-                                                            <div class="form-check">
-                                                                <input type="checkbox" class="form-check-input user-checkbox" name="specific_users[]" value="<?php echo $passenger['type'] . '_' . $passenger['id']; ?>" style="display: none;">
-                                                                <label class="form-check-label w-100">
-                                                                    <strong><?php echo $passenger['name']; ?></strong>
-                                                                    <span class="text-muted">(<?php echo $passenger['phone']; ?>)</span>
-                                                                    <span class="badge bg-info user-badge">Passenger</span>
-                                                                </label>
-                                                            </div>
-                                                        </div>
-                                                    <?php endforeach; ?>
-                                                </div>
+                                                <div id="passengersContainer" class="people" data-type="passenger"></div>
                                             </div>
 
                                             <div class="user-category">
@@ -199,27 +179,7 @@
                                                     <i class="fas fa-car"></i> Drivers
                                                     <small class="text-muted">(<span id="driverCount">0</span>)</small>
                                                 </h6>
-                                                <div id="driversContainer">
-                                                    <?php
-                                                    $drivers = $this->db->query("
-                                                        SELECT id, user_name as name, phone, 'driver' as type 
-                                                        FROM driver_details 
-                                                        ORDER BY user_name
-                                                    ")->result_array();
-
-                                                    foreach ($drivers as $driver): ?>
-                                                        <div class="user-option" data-user-id="<?php echo $driver['type'] . '_' . $driver['id']; ?>" data-type="driver" data-name="<?php echo $driver['name']; ?>" data-phone="<?php echo $driver['phone']; ?>">
-                                                            <div class="form-check">
-                                                                <input type="checkbox" class="form-check-input user-checkbox" name="specific_users[]" value="<?php echo $driver['type'] . '_' . $driver['id']; ?>" style="display: none;">
-                                                                <label class="form-check-label w-100">
-                                                                    <strong><?php echo $driver['name']; ?></strong>
-                                                                    <span class="text-muted">(<?php echo $driver['phone']; ?>)</span>
-                                                                    <span class="badge bg-warning user-badge">Driver</span>
-                                                                </label>
-                                                            </div>
-                                                        </div>
-                                                    <?php endforeach; ?>
-                                                </div>
+                                                <div id="driversContainer" class="people" data-type="driver"></div>
                                             </div>
                                         </div>
 
@@ -248,84 +208,45 @@
             <div class="col-12">
                 <div class="card">
                     <div class="card-body">
-                        <div class="table-responsive">
-                            <table id="notificationsTable" class="display nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
-                                <thead>
-                                    <tr>
-                                        <th>ID</th>
-                                        <th>Title</th>
-                                        <th>Message</th>
-                                        <th>Sent To</th>
-                                        <th>Recipients</th>
-                                        <th>Sent Date</th>
-                                        <th>Status</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <?php
-                                    $notifications = $this->db->query("SELECT * FROM notification_message ORDER BY id DESC")->result();
-                                    $i = 0;
-                                    if ($notifications) {
-                                        foreach ($notifications as $notification) {
-                                            $i++; ?>
-                                            <tr>
-                                                <td><?php echo $i; ?></td>
-                                                <td><?php echo $notification->title; ?></td>
-                                                <td><?php echo $notification->message; ?></td>
-                                                <td>
-                                                    <?php
-                                                    $sent_to = isset($notification->send_to) ? $notification->send_to : 'all';
-                                                    $badge_class = [
-                                                        'all' => 'bg-primary',
-                                                        'passengers' => 'bg-info',
-                                                        'drivers' => 'bg-warning',
-                                                        'specific' => 'bg-success'
-                                                    ][$sent_to] ?? 'bg-secondary';
-                                                    ?>
-                                                    <span class="badge <?php echo $badge_class; ?>">
-                                                        <?php
-                                                        echo ucfirst($sent_to);
-                                                        ?>
-                                                    </span>
-                                                </td>
-                                                <td>
-                                                    <?php
-                                                    $driver_count = (!empty($notification->driver_id) && $notification->driver_id != '0') ? substr_count($notification->driver_id, ',') + 1 : 0;
-                                                    $user_count = (!empty($notification->user_id) && $notification->user_id != '0') ? substr_count($notification->user_id, ',') + 1 : 0;
+                        <div>
+<?php $this->load->view('partials/list_filter', array('list' => $list)); ?>
+<div class="table-responsive">
+<table id="notificationList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
+<thead>
+<tr>
+<th class="ui-main ui-fix">ID</th>
+<th class="ui-main">Title</th>
+<th class="ui-main">Message</th>
+<th class="ui-main">Sent To</th>
+<th>Recipients</th>
+<th class="ui-main">Sent Date</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<?php foreach ($list['rows'] as $row1) { ?>
+<tr>
+<td class="center"><?= Admin_list::e($row1['id']) ?></td>
+<td class="center"><?= Admin_list::e($row1['title']) ?></td>
+<td style="white-space: normal; min-width: 240px;"><?= Admin_list::e($row1['message']) ?></td>
+<td class="center"><?= $row1['send_to'] ? Admin_list::e(ucfirst($row1['send_to'])) : 'Automatic' ?></td>
+<td class="center">
+<?php if ($row1['drivers']) { ?><span class="ui-status">Drivers: <?= (int) $row1['drivers'] ?></span><?php } ?>
+<?php if ($row1['passengers']) { ?><span class="ui-status">Passengers: <?= (int) $row1['passengers'] ?></span><?php } ?>
+<?php if (!$row1['drivers'] && !$row1['passengers']) { ?>No recipients<?php } ?>
+</td>
+<td class="center"><?= $row1['added_notify_date'] ? date('M j, Y H:i', strtotime($row1['added_notify_date'])) : 'N/A' ?></td>
+<td class="center"><span class="badge bg-success">Sent</span></td>
+</tr>
+<?php }
+if (!$list['rows']) { ?>
+<tr><td colspan="7" class="text-center">No records match.</td></tr>
+<?php } ?>
+</tbody>
+</table>
+</div>
+<?php $this->load->view('partials/list_pager', array('list' => $list)); ?>
 
-                                                    if ($driver_count > 0 && $user_count > 0) {
-                                                        echo "<span class='badge bg-warning'>Drivers: $driver_count</span> ";
-                                                        echo "<span class='badge bg-info'>Passengers: $user_count</span>";
-                                                    } elseif ($driver_count > 0) {
-                                                        echo "<span class='badge bg-warning'>$driver_count Drivers</span>";
-                                                    } elseif ($user_count > 0) {
-                                                        echo "<span class='badge bg-info'>$user_count Passengers</span>";
-                                                    } else {
-                                                        echo "<span class='badge bg-secondary'>No recipients</span>";
-                                                    }
-                                                    ?>
-                                                </td>
-                                                <td>
-                                                    <?php
-                                                    if (!empty($notification->added_notify_date)) {
-                                                        echo date('M j, Y H:i', strtotime($notification->added_notify_date));
-                                                    } else {
-                                                        echo 'N/A';
-                                                    }
-                                                    ?>
-                                                </td>
-                                                <td>
-                                                    <span class="badge bg-success">Sent</span>
-                                                </td>
-                                            </tr>
-                                        <?php }
-                                    } else { ?>
-                                        <tr>
-                                            <td colspan="7" class="text-center">No notifications sent yet.</td>
-                                        </tr>
-                                    <?php } ?>
-                                </tbody>
-                            </table>
                         </div>
                     </div>
                 </div>
@@ -336,85 +257,41 @@
 
 <script>
     $(document).ready(function() {
-        updateUserCounts();
-
-        $('#notificationsTable').DataTable({
-            dom: 'Bfrtip',
-            "order": [
-                [0, 'asc']
-            ],
-            buttons: [
-
-            ],
-            responsive: true,
-            language: {
-                search: "_INPUT_",
-                searchPlaceholder: "Search records",
-            }
-        });
-
         $('input[name="send_to"]').change(function() {
             if ($(this).val() === 'specific') {
                 $('#specificUserSection').show();
+                findPeople();
             } else {
                 $('#specificUserSection').hide();
                 clearSelection();
             }
         });
 
-        $('.user-option').click(function(e) {
-            e.stopPropagation();
-
-            const checkbox = $(this).find('.user-checkbox');
-            const isChecked = checkbox.prop('checked');
-
-            if (isChecked) {
-                checkbox.prop('checked', false);
-                $(this).removeClass('selected-user');
+        $('#usersList').on('click', '.user-option', function() {
+            const id = $(this).data('user-id');
+            if (selected.has(id)) {
+                selected.delete(id);
             } else {
-                checkbox.prop('checked', true);
-                $(this).addClass('selected-user');
+                selected.set(id, {name: $(this).data('name'), phone: $(this).data('phone'), type: $(this).data('type')});
             }
-
-            updateSelectionCount();
-            updateSelectedUsersPreview();
+            showSelection();
         });
 
-        $('#userSearch').on('keyup', function() {
-            const searchTerm = $(this).val().toLowerCase();
-
-            $('.user-option').each(function() {
-
-                const userName = String($(this).data('name') || "").toLowerCase();
-                const userPhone = String($(this).data('phone') || "").toLowerCase();
-
-                if (userName.includes(searchTerm) || userPhone.includes(searchTerm)) {
-                    $(this).show();
-                } else {
-                    $(this).hide();
-                }
-            });
-
-            updateVisibleCounts();
+        $('#userSearch').on('input', function() {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(findPeople, 300);
         });
-
-
-
 
         $("#NotificationForm").validate({
             rules: {
                 title: "required",
-                message: "required",
-                'specific_users[]': {
-                    required: function() {
-                        return $('input[name="send_to"]:checked').val() === 'specific';
-                    }
-                }
-            },
-            messages: {
-                'specific_users[]': "Please select at least one user"
+                message: "required"
             },
             submitHandler: function(form) {
+                if ($('input[name="send_to"]:checked').val() === 'specific' && selected.size === 0) {
+                    alert('Please select at least one user.');
+                    return;
+                }
                 const submitBtn = $(form).find('button[type="submit"]');
                 const originalText = submitBtn.html();
                 submitBtn.html('<i class="fas fa-spinner fa-spin"></i> Sending...').prop('disabled', true);
@@ -435,68 +312,59 @@
         }
     });
 
-    function updateSelectionCount() {
-        const selectedCount = $('.user-checkbox:checked').length;
-        $('#selectedCount').text(selectedCount);
+    // The chosen people stay here while the list shows other search results
+    const selected = new Map();
+    let searchTimer = null;
+    let lastSearch = 0;
 
-        if (selectedCount > 0) {
-            $('#selectedUsersPreview').show();
-        } else {
-            $('#selectedUsersPreview').hide();
-        }
-    }
-
-    function updateUserCounts() {
-        const passengerCount = $('#passengersContainer .user-option:visible').length;
-        const driverCount = $('#driversContainer .user-option:visible').length;
-
-        $('#passengerCount').text(passengerCount);
-        $('#driverCount').text(driverCount);
-    }
-
-    function updateVisibleCounts() {
-        const visiblePassengers = $('#passengersContainer .user-option:visible').length;
-        const visibleDrivers = $('#driversContainer .user-option:visible').length;
-
-        $('#passengerCount').text(visiblePassengers);
-        $('#driverCount').text(visibleDrivers);
-    }
-
-    function updateSelectedUsersPreview() {
-        const selectedUsersList = $('#selectedUsersList');
-        selectedUsersList.empty();
-
-        $('.user-checkbox:checked').each(function() {
-            const userOption = $(this).closest('.user-option');
-            const userId = userOption.data('user-id');
-            const userName = userOption.data('name');
-            const userType = userOption.data('type');
-            const userPhone = userOption.data('phone');
-
-            const badgeClass = userType === 'passenger' ? 'bg-info' : 'bg-warning';
-            const badgeText = userType === 'passenger' ? 'Passenger' : 'Driver';
-
-            selectedUsersList.append(`
-            <span class="badge ${badgeClass} p-2">
-                ${userName} (${userPhone})
-                <button type="button" class="btn-close btn-close-white ms-1" style="font-size: 10px;" onclick="deselectUser('${userId}')"></button>
-            </span>
-        `);
+    function findPeople() {
+        const search = ++lastSearch;
+        $.getJSON('<?php echo base_url('admin/notification'); ?>', {people: $('#userSearch').val()}).done(function(found) {
+            if (search !== lastSearch) {
+                return; // a newer search is on its way
+            }
+            $('.people').each(function() {
+                const type = $(this).data('type');
+                const people = found[type];
+                $('#' + type + 'Count').text(people.length);
+                $(this).empty().append(people.map(function(person) {
+                    return $('<div class="user-option" style="cursor: pointer;">')
+                        .data({'user-id': type + '_' + person.id, type: type, name: person.name || '', phone: person.phone || ''})
+                        .append($('<strong>').text(person.name || ''), ' ', $('<span class="text-muted">').text('(' + (person.phone || '') + ')'));
+                }));
+            });
+            showSelection();
+        }).fail(function() {
+            alert('The people could not be loaded. Please try again.');
         });
     }
 
-    function deselectUser(userId) {
-        $(`.user-option[data-user-id="${userId}"]`).removeClass('selected-user').find('.user-checkbox').prop('checked', false);
-        updateSelectionCount();
-        updateSelectedUsersPreview();
+    function showSelection() {
+        $('.user-option').each(function() {
+            $(this).toggleClass('selected-user', selected.has($(this).data('user-id')));
+        });
+        $('#selectedCount').text(selected.size);
+        $('#selectedUsersPreview').toggle(selected.size > 0);
+        $('#selectedUsersList').empty();
+        selected.forEach(function(person, id) {
+            $('<span class="badge p-2">').addClass(person.type === 'passenger' ? 'bg-info' : 'bg-warning')
+                .text(person.name + ' (' + person.phone + ') ')
+                .append($('<input type="hidden" name="specific_users[]">').val(id))
+                .append($('<button type="button" class="border-0 bg-transparent" aria-label="Remove">&times;</button>').on('click', function() {
+                    selected.delete(id);
+                    showSelection();
+                }))
+                .appendTo('#selectedUsersList');
+        });
     }
 
     function clearSelection() {
-        $('.user-checkbox').prop('checked', false);
-        $('.user-option').removeClass('selected-user');
-        updateSelectionCount();
-        updateSelectedUsersPreview();
-        $('#userSearch').val('').trigger('keyup');
+        selected.clear();
+        $('#userSearch').val('');
+        if ($('#specific_user').prop('checked')) {
+            findPeople();
+        }
+        showSelection();
     }
 </script>
 
