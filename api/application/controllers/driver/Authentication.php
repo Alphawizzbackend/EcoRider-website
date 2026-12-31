@@ -413,31 +413,21 @@ class Authentication extends REST_Controller
                 REST_Controller::HTTP_OK
             );
         } else {
-            $data = $this->db->where('id', $user_id)->delete('driver_details');
-            if (!empty($data)) {
-                $this->load->model("Driver_auth_model");
-                $this->Driver_auth_model->end_sessions($user_id, 'deleted');
-
-                $this->response(
-                    [
-                        "status" => true,
-
-                        "message" => "Driver Delete Succesfully",
-
-                        "data" => $data,
-                    ],
-                    REST_Controller::HTTP_OK
-                );
-            } else {
-                $this->response(
-                    [
-                        "status" => false,
-
-                        "message" => "Something went Wrong",
-                    ],
-                    REST_Controller::HTTP_OK
-                );
+            $this->load->model("Driver_auth_model");
+            $problem = $this->Driver_auth_model->close_driver_account($user_id);
+            if ($problem !== '') {
+                return $this->response(["status" => false, "message" => $problem], REST_Controller::HTTP_OK);
             }
+            $this->response(
+                [
+                    "status" => true,
+
+                    "message" => "Driver Delete Succesfully",
+
+                    "data" => true,
+                ],
+                REST_Controller::HTTP_OK
+            );
         }
     }
 
@@ -8235,6 +8225,24 @@ ORDER BY `u`.`id` DESC";
             return;
         }
 
+        // The money goes to the stored bank account, so it must be one that can be paid to
+        list(, $bank_errors) = (new Input_rules)->check($this->config->item('input_rules')['driver/authentication/driver_bank_post'], [
+            'bank_name' => $user_val['bank_name'],
+            'account_number' => $user_val['account_number'],
+            'bank_code' => $user_val['ifsc_code'],
+        ]);
+        if (!empty($bank_errors)) {
+            $this->response(
+                [
+                    "status" => false,
+
+                    "message" => "Please add your correct bank details in your profile first. " . reset($bank_errors),
+                ],
+                REST_Controller::HTTP_OK
+            );
+            return;
+        }
+
         $amount = (int) $amount;
 
         $this->db->trans_start();
@@ -8588,87 +8596,106 @@ ORDER BY `u`.`id` DESC";
         $this->logout_POST();
     }
 
+    // Switched off for the first release, see config/driver_auth.php. Not every database has the tables for plans.
+    private function plans_on()
+    {
+        return $this->config->item('driver_plans') === true && $this->db->table_exists('plans');
+    }
+
+    // The plan a driver can buy now, or null
+    private function buyable_plan($plan_id)
+    {
+        if (!$this->plans_on() || !$this->db->table_exists('driver_plan_transactions') || !$this->db->field_exists('plan_id', 'driver_details')) {
+            return null;
+        }
+        $plan = $this->db->where(['id' => (int) $plan_id, 'status' => 1, 'user_type' => 'driver'])->get('plans')->row_array();
+        return !empty($plan) && (float) $plan['price'] >= 1 ? $plan : null;
+    }
+
+    private function plan_payment_owner($driver_id, $plan_id, $amount_paise)
+    {
+        return ['user_type' => 'driver', 'user_id' => $driver_id, 'purpose' => 'plan', 'amount_paise' => $amount_paise, 'reference' => 'plan ' . (int) $plan_id];
+    }
+
+    // Creates the Razorpay order for a plan. Call it before opening the payment page. The price comes from the plan.
+    public function create_plan_order_post()
+    {
+        $plan = $this->buyable_plan($this->post('plan_id'));
+        if (!$plan) {
+            return $this->response(["status" => false, "message" => "This plan is not available"], REST_Controller::HTTP_OK);
+        }
+        $this->load->library('razorpay_service');
+        $order = $this->razorpay_service->create_order(
+            $this->plan_payment_owner((int) $this->post('user_id'), $plan['id'], (int) round($plan['price'] * 100))
+        );
+        if (!$order) {
+            return $this->response(["status" => false, "message" => "Online payment is not available right now. Please try again later."], REST_Controller::HTTP_OK);
+        }
+        return $this->response(["status" => true, "message" => "Order created", "data" => $order], REST_Controller::HTTP_OK);
+    }
+
+    // Starts a plan, only for a payment that Razorpay confirms: the order of create_plan_order, its signature and amount
     public function plan_purchase_post()
     {
-        $user_type = $this->post("user_type");
-        $plan_id = $this->post("plan_id");
-        $user_id = $this->post("user_id");
+        $driver_id = (int) $this->post('user_id');
+        $order_id = trim((string) $this->post('order_id'));
+        $payment_id = trim((string) $this->post('transaction_id'));
 
-        $current_date = date('Y-m-d');
-
-        $plan_data = $this->db->where('id', $plan_id)->get('plans')->row_array();
-
-        $plans = [];
-
-        if ($plan_data) {
-            if ($plan_data['type'] == 'monthly') {
-                $days = 30;
-            } else if ($plan_data['type'] == '3 months') {
-                $days = 90;
-            } else if ($plan_data['type'] == '6 months') {
-                $days = 180;
-            } else if ($plan_data['type'] == '1 year') {
-                $days = 365;
-            } else {
-                $days = 1;
-            }
-
-            $new_date = date('Y-m-d', strtotime($current_date . ' + ' . $days . ' days'));
-
-
-            $plans = [
-                'start_date' => $current_date,
-                'end_date' => $new_date,
-                'plan_id' => $plan_id,
-            ];
+        $plan = $this->buyable_plan($this->post('plan_id'));
+        if (!$plan) {
+            return $this->response(["status" => false, "message" => "This plan is not available"], REST_Controller::HTTP_OK);
         }
 
-        $insert = [
-            'user_id' => $user_id,
-            'plan_id' => $plan_id,
-            'transaction_id' => $this->post("transaction_id"),
-            'amount' => $this->post("amount"),
-            'payment_type' => $this->post("payment_type"),
-        ];
+        $this->load->library('razorpay_service');
+        $amount_paise = $this->razorpay_service->order_amount($order_id);
+        $check = $this->razorpay_service->check_payment(
+            $this->plan_payment_owner($driver_id, $plan['id'], $amount_paise),
+            $order_id,
+            $payment_id,
+            $this->post('signature')
+        );
+        if ($check['result'] === 'used') {
+            return $this->response(["status" => true, "message" => "Plan purchase Successfuly"], REST_Controller::HTTP_OK);
+        }
+        if ($check['result'] !== 'paid') {
+            return $this->response([
+                "status" => false,
+                "message" => $check['message'],
+                "payment_pending" => $check['result'] === 'pending',
+            ], REST_Controller::HTTP_OK);
+        }
 
-        if ($user_type == 'driver') {
-            $plan = $this->db->insert('driver_plan_transactions', $insert);
+        $days = ['monthly' => 30, '3 months' => 90, '6 months' => 180, '1 year' => 365];
+        $days = isset($days[$plan['type']]) ? $days[$plan['type']] : 1;
 
-            if (!empty($plans)) {
-                $this->db->where('id', $user_id)->update('driver_details', $plans);
-            }
-
-            $this->response(
-                [
-                    "status" => true,
-                    "message" => "Plan purchase Successfuly",
-                ],
-                REST_Controller::HTTP_OK
-            );
-        } else if ($user_type == 'user') {
-            $plan = $this->db->insert('user_plan_transactions', $insert);
-
-            if (!empty($plans)) {
-                $this->db->where('id', $user_id)->update('userdetails', $plans);
-            }
-
-            $this->response(
-                [
-                    "status" => true,
-                    "message" => "Plan purchase Successfuly",
-                ],
-                REST_Controller::HTTP_OK
-            );
+        // The payment is spent once, together with starting the plan
+        $this->db->trans_begin();
+        $done = $this->razorpay_service->use_payment($check['id'])
+            && $this->db->insert('driver_plan_transactions', [
+                'user_id' => $driver_id,
+                'plan_id' => $plan['id'],
+                'transaction_id' => $payment_id,
+                'amount' => $amount_paise / 100,
+                'payment_type' => 'Razorpay',
+            ])
+            && $this->db->where('id', $driver_id)->update('driver_details', [
+                'start_date' => date('Y-m-d'),
+                'end_date' => date('Y-m-d', strtotime('+' . $days . ' days')),
+                'plan_id' => $plan['id'],
+            ]);
+        if (!$done || $this->db->trans_status() === false) {
+            $this->db->trans_rollback();
+            // The same request arrived twice and the other one was faster
+            $done = $this->razorpay_service->is_used($check['id']);
         } else {
-            $this->response(
-                [
-                    "status" => false,
-                    "message" => "invalid user type",
-                ],
-                REST_Controller::HTTP_OK
-            );
+            $this->db->trans_commit();
         }
+        $this->response([
+            "status" => $done,
+            "message" => $done ? "Plan purchase Successfuly" : "The plan could not be started. Please try again.",
+        ], REST_Controller::HTTP_OK);
     }
+
     public function wallet_request_post()
     {
         $user_id = $this->post("user_id");
@@ -8824,7 +8851,7 @@ ORDER BY `u`.`id` DESC";
     public function get_subscriptionplans_post()
     {
         $type = $this->post("type");
-        $data = $this->db->where('status', 1)->where('user_type', $type)->get('plans')->result_array();
+        $data = !$this->plans_on() ? [] : $this->db->where('status', 1)->where('user_type', $type)->get('plans')->result_array();
 
         if ($data) {
             // $url = base_url('upload/plans/');
@@ -8855,7 +8882,9 @@ ORDER BY `u`.`id` DESC";
         $type = $this->post("user_type");
         $user_id = $this->post("user_id");
 
-        if ($type == 'driver') {
+        if ($type == 'driver' && (!$this->plans_on() || !$this->db->field_exists('plan_id', 'driver_details'))) {
+            $this->response(["status" => false, "message" => "Not plans available"], REST_Controller::HTTP_OK);
+        } else if ($type == 'driver') {
 
             $data = $this->db->select('start_date,end_date, plan_id')->where('id', $user_id)->get('driver_details')->row_array();
             if (empty($data['plan_id']) || $data['plan_id'] == 0) {

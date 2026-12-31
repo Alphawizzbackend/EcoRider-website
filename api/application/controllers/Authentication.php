@@ -8083,6 +8083,28 @@ class Authentication extends REST_Controller
         return $this->response($reply, $http_status);
     }
 
+    // The time of the trip that lies in the night, counted by the minute. The night can pass midnight.
+    private function night_hours($from, $to, $night_start, $night_end)
+    {
+        $seconds = function ($time) {
+            $parts = explode(':', $time . ':0:0');
+            return (int) $parts[0] * 3600 + (int) $parts[1] * 60 + (int) $parts[2];
+        };
+        $start = $seconds($night_start);
+        $end = $seconds($night_end);
+        if ($start > $end) {
+            $end += 86400;
+        }
+        $length = max(0, $to->getTimestamp() - $from->getTimestamp());
+        $begin = $seconds($from->format('H:i:s'));
+        $rest = $length % 86400;
+        $night = intdiv($length, 86400) * ($end - $start); // every full day has one whole night
+        for ($day = -1; $day <= 1; $day++) {
+            $night += max(0, min($begin + $rest, $end + $day * 86400) - max($begin, $start + $day * 86400));
+        }
+        return round($night / 3600, 2);
+    }
+
     // Returns [reply, http status]. Also used to check the price of a new booking.
     private function calculate_charges($trip)
     {
@@ -8187,7 +8209,8 @@ class Authentication extends REST_Controller
             }
 
             $rate_source = "default";
-            $city_display_name = ucfirst(strtolower($city_name)) . " (not found)";
+            // Before PHP 8 strtolower() damages Hindi letters, and the answer stays empty
+            $city_display_name = (preg_match('/[^\x20-\x7E]/', $city_name) ? $city_name : ucfirst(strtolower($city_name))) . " (not found)";
         }
 
         $from_time_obj = new DateTime($from);
@@ -8202,19 +8225,7 @@ class Authentication extends REST_Controller
             ], REST_Controller::HTTP_OK];
         }
 
-        $night_hours = 0;
-        $period = new DatePeriod($from_time_obj, new DateInterval('PT1H'), $to_time_obj);
-        foreach ($period as $hour) {
-            $current_time = $hour->format('H:i:s');
-            if ($night_start > $night_end) {
-                if ($current_time >= $night_start || $current_time < $night_end) $night_hours++;
-            } else {
-                if ($current_time >= $night_start && $current_time < $night_end) $night_hours++;
-            }
-        }
-
-        // Night hours are counted per started hour; never bill more than the trip itself
-        $night_hours = min($night_hours, $total_hours);
+        $night_hours = min($this->night_hours($from_time_obj, $to_time_obj, $night_start, $night_end), $total_hours);
         $day_hours = $total_hours - $night_hours;
         $day_amount = $day_hours * $per_hour;
         $night_amount = $night_hours * $night_charge;
@@ -8353,6 +8364,64 @@ class Authentication extends REST_Controller
         return ['user_type' => 'customer', 'user_id' => (int) $user_id, 'purpose' => 'booking', 'amount_paise' => $amount_paise, 'reference' => $details];
     }
 
+    // Checks a new booking before it is saved or paid. Returns the message for the customer, or ''.
+    private function booking_problem($charges)
+    {
+        if ((string) $charges['cars']['status'] !== '1') {
+            return "This vehicle is not available any more. Please choose another one.";
+        }
+        $this->load->model('ride_rules_model');
+        if ($this->ride_rules_model->pickup_has_passed($this->input->post('pickup_date'), $this->input->post('pickup_time'))) {
+            return "The start time has already passed. Please select a new start time.";
+        }
+        if (empty($charges['is_outstation'])) {
+            return '';
+        }
+        // The app measures the distance that the price depends on. It can never be shorter than the straight line.
+        $points = [];
+        foreach (['latitude', 'longitude', 'drop_lat', 'drop_long'] as $key) {
+            $value = trim((string) $this->input->post($key));
+            if (!is_numeric($value)) {
+                return "The distance of this trip could not be checked. Please choose the pickup and drop location again.";
+            }
+            $points[] = deg2rad((float) $value);
+        }
+        $a = pow(sin(($points[2] - $points[0]) / 2), 2) + cos($points[0]) * cos($points[2]) * pow(sin(($points[3] - $points[1]) / 2), 2);
+        $straight_km = 2 * 6371 * asin(min(1, sqrt($a)));
+        // A one way trip (type 4) is charged for the way back too, so the app sends the double distance
+        $trips = isset($charges['cars']['is_minioutstation']) && $charges['cars']['is_minioutstation'] == 4 ? 2 : 1;
+        if ((float) $this->input->post('distance_km') < 0.95 * $trips * $straight_km) {
+            return "The distance of this trip could not be checked. Please choose the pickup and drop location again.";
+        }
+        return '';
+    }
+
+    // A second tap sends the same cash or wallet booking again. Returns the id of the first one, or 0.
+    private function same_booking_just_made($user_id, $total_amount, $by_wallet)
+    {
+        $since = new DateTime('-60 seconds', new DateTimeZone('Asia/Kolkata'));
+        $this->db->select_max('id')->where([
+            'user_id' => $user_id,
+            'status' => 'Processing',
+            'vehicle_id' => $this->input->post('vehicle_id'),
+            'trip_id' => $this->input->post('trip_id'),
+            'pickup_date' => $this->input->post('pickup_date'),
+            'pickup_time' => date('H:i', strtotime($this->input->post('pickup_time'))),
+            'drop_date' => $this->input->post('drop_date'),
+            'drop_time' => date('H:i', strtotime($this->input->post('drop_time'))),
+            'amount' => $total_amount,
+            'is_wallet_used' => $by_wallet ? 1 : 0,
+            'created_date >=' => $since->format('Y-m-d'),
+        ])
+            // These columns are latin1: compare what was really stored, also for an address in Hindi
+            ->where('pickup_address = CONVERT(' . $this->db->escape($this->input->post('pickup_address')) . ' USING latin1)', null, false)
+            ->where('drop_address = CONVERT(' . $this->db->escape($this->input->post('drop_address')) . ' USING latin1)', null, false)
+            // An online booking has a Razorpay id and is no repeat of a cash or wallet booking
+            ->where("COALESCE(transaction, '') NOT LIKE 'pay\\_%'", null, false)
+            ->where("CONCAT(created_date, ' ', booking_time) >= " . $this->db->escape($since->format('Y-m-d H:i:s')), null, false);
+        return (int) $this->db->get('bookingdetails')->row()->id;
+    }
+
     private function fare_changed_message()
     {
         return trim((string) $this->input->post('promo_code')) !== ''
@@ -8371,6 +8440,10 @@ class Authentication extends REST_Controller
         if ($fare === null) {
             return $this->response(["status" => false, "message" => $this->fare_changed_message()], REST_Controller::HTTP_OK);
         }
+        $problem = $this->booking_problem($fare['charges']);
+        if ($problem !== '') {
+            return $this->response(["status" => false, "message" => $problem], REST_Controller::HTTP_OK);
+        }
         $total = $fare['total'];
         $this->load->library('razorpay_service');
         $order = $this->razorpay_service->create_order($this->booking_payment_owner($user_id, (int) round($total * 100)));
@@ -8387,6 +8460,7 @@ class Authentication extends REST_Controller
         $transmission_type = $this->post("type");
 
         $this->db->where('is_minioutstation', $is_minioutstation);
+        $this->db->where('status', 1); // a vehicle that is set to Inactive cannot be booked
         
         if (!empty($transmission_type)) {
             $this->db->where('transmission_type', $transmission_type);
@@ -9984,12 +10058,12 @@ class Authentication extends REST_Controller
                 "status" => true,
                 "message" => "Booking Added successfully",
                 "data" => [
-                    "booking_id" => $booking['id'],
+                    "booking_id" => (int) $booking['id'],
                     "is_outstation" => $booking['is_outstation'] == 1,
                     "trip_type" => $booking['trip_type_name'],
                     "total_amount" => $booking['amount'],
-                    "is_wallet_used" => false,
-                    "wallet_amount_deducted" => 0,
+                    "is_wallet_used" => !empty($booking['is_wallet_used']),
+                    "wallet_amount_deducted" => (float) $booking['wallet_amount_used'],
                 ],
             ],
             REST_Controller::HTTP_OK
@@ -10188,7 +10262,23 @@ class Authentication extends REST_Controller
                     REST_Controller::HTTP_OK
                 );
             }
+            $problem = $this->booking_problem($fare['charges']);
+            if ($problem !== '') {
+                return $this->response(["status" => false, "message" => $problem], REST_Controller::HTTP_OK);
+            }
             $total_amount = (string) $fare['total'];
+            // Two taps wait for each other, so the second one finds the booking of the first. The lock ends with the request.
+            $this->db->query("SELECT GET_LOCK(CONCAT(DATABASE(), '.booking.', ?), 15)", [(int) $user_id]);
+            $by_wallet = $use_wallet || $payment_type_lower === 'wallet' || $payment_type_lower === 'wallet_payment';
+            $first = $this->same_booking_just_made($user_id, $total_amount, $by_wallet);
+            if ($first) {
+                return $this->booking_added_reply($first);
+            }
+            if ($fare['promo'] && $this->promo_model->used_by($fare['promo'], $user_id)) {
+                return $this->response(["status" => false, "message" => "You have already used this promo code."], REST_Controller::HTTP_OK);
+            }
+            // Read again: another booking of this customer may have used the wallet while this one waited
+            $user_wallet_balance = $this->db->select('wallet_amount')->where('id', $user_id)->get('userdetails')->row()->wallet_amount ?? 0;
         }
 
         // The parts of the fare come from our own calculation, not from the app: the driver's commission is taken from them
@@ -10289,8 +10379,8 @@ class Authentication extends REST_Controller
                 "duration" => $duration,
                 "status" => "Processing",
                 "accept_reject" => 0,
-                "booking_otp" => mt_rand(1000, 9999),
-                "start_otp" => mt_rand(1000, 9999),
+                "booking_otp" => random_int(1000, 9999),
+                "start_otp" => random_int(1000, 9999),
                 "amount" => $total_amount,
                 "day_hours" => $day_hours,
                 "day_amount" => $day_amount,
@@ -12357,6 +12447,15 @@ class Authentication extends REST_Controller
             return $this->response(["status" => false, "message" => $contact_error], REST_Controller::HTTP_OK);
         }
 
+        // An expired licence is only renewed with a photo of the new one, so that the office can check the date
+        $stored = $this->user->get_details($driver_id);
+        $this->load->model("ride_rules_model");
+        $today = (new DateTime("now", new DateTimeZone("Asia/Kolkata")))->format("Y-m-d");
+        $new_date = (string) $driving_expire !== (string) $stored->driving_expire;
+        $renewed = $new_date && $this->ride_rules_model->licence_ends_before($stored->driving_expire, $today);
+        if ($renewed && empty($_FILES["driving_licence_photo"]["size"])) {
+            return $this->response(["status" => false, "message" => "Please add a photo of the front of your new driving licence."], REST_Controller::HTTP_OK);
+        }
 
         if ($user_fullname) {
             $user_Data = [
@@ -12467,11 +12566,20 @@ class Authentication extends REST_Controller
                     $user_Data["driving_licence_photo_back"] = $image4;
                 }
             }
+            // A changed licence counts as not verified until the office has checked it ("Is Verified" in the panel).
+            // After an expired one the driver also waits with new rides until then.
+            if ($renewed) {
+                $user_Data["is_verified"] = Ride_rules_model::LICENCE_TO_CHECK;
+            } elseif ($stored->is_verified != Ride_rules_model::LICENCE_TO_CHECK && ($new_date || (string) $license_no !== (string) $stored->license_no
+                || isset($user_Data["driving_licence_photo"]) || isset($user_Data["driving_licence_photo_back"]))) {
+                $user_Data["is_verified"] = 0;
+            }
 
             $where = ["id" => $driver_id];
             $datas =  $this->user->updateProfile("driver_details", $user_Data, $where);
             if ($datas) {
-                $this->response(["status" => true,  "message" => "Update profile Successfully", "data" => $user_Data,], REST_Controller::HTTP_OK);
+                $message = $renewed ? "Your new driving licence has been sent. You can accept rides when our office has checked it." : "Update profile Successfully";
+                $this->response(["status" => true,  "message" => $message, "data" => $user_Data,], REST_Controller::HTTP_OK);
             } else {
                 $this->response(["status" => false,  "message" => "User Not found",],   REST_Controller::HTTP_OK);
             }
@@ -12715,7 +12823,20 @@ class Authentication extends REST_Controller
         // Check if user exists in 'userdetails' table
         $user = $this->db->get_where('userdetails', ['id' => $user_id])->row();
 
-        if ($user) {
+        $this->load->model('ride_rules_model');
+        $open_rides = $this->db->query("SELECT 1 FROM bookingdetails b WHERE b.user_id = ? AND " . Ride_rules_model::OPEN_BOOKING_SQL . " LIMIT 1", [(int) $user_id])->num_rows();
+
+        if ($user && $open_rides > 0) {
+            $response = ['status' => false, 'message' => 'You have an open booking. Please cancel or finish it before you delete your account.'];
+        } elseif ($user && (float) $user->wallet_amount > 0 && $this->input->post('confirm_balance_loss') !== '1') {
+            // The app asks again and repeats the request with confirm_balance_loss = 1
+            $response = [
+                'status' => false,
+                'message' => 'You still have Rs ' . $user->wallet_amount . ' in your wallet. It is lost when you delete your account.',
+                'needs_confirm' => true,
+                'wallet_amount' => (string) $user->wallet_amount,
+            ];
+        } elseif ($user) {
             $response = $this->Customer_auth_model->close_account($user_id)
                 ? ['status' => true, 'message' => 'User deleted successfully!']
                 : ['status' => false, 'message' => 'The account could not be deleted. Please try again.'];

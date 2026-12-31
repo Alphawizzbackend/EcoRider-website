@@ -494,6 +494,38 @@ class Driver_auth_model extends CI_Model
         $this->db->query('UPDATE ' . $this->sessions . ' SET revoked_at = NOW(), revoke_reason = ? WHERE ' . $this->owner . ' = ? AND id <> ? AND revoked_at IS NULL', [$reason, (int) $driver_id, (int) $keep]);
     }
 
+    /**
+     * The driver deletes the own account. Returns '' or why it is not possible. The row with its number stays without
+     * personal data, because the rides, payments and wallet entries point to it.
+     */
+    public function close_driver_account($id)
+    {
+        $this->db->trans_start();
+        $this->lock_account($id);
+        $wallet = round((float) $this->db->select('wallet_amount')->where('id', (int) $id)->get('driver_details')->row('wallet_amount'), 2);
+        $rides = $this->db->where('assigned_for', (string) (int) $id)->where_in('accept_reject', ['1', '6'])
+            ->where_not_in('status', ['Cancelled', 'complete'])->count_all_results('bookingdetails');
+        $withdrawals = $this->db->where(['driver_id' => (int) $id, 'status' => 0])->count_all_results('send_widraw');
+        $problem = '';
+        if ($rides > 0) {
+            $problem = 'You have an open ride. Please complete it before you delete your account.';
+        } elseif ($withdrawals > 0) {
+            $problem = 'Your withdrawal request is still open. Please wait until it is paid before you delete your account.';
+        } elseif ($wallet >= 1) {
+            // Only whole rupees can be withdrawn, so a rest below Rs 1 is no reason to refuse
+            $problem = 'You still have Rs ' . $wallet . ' in your wallet. Please withdraw Rs ' . floor($wallet) . ' before you delete your account.';
+        } elseif ($wallet < 0) {
+            $problem = 'You still owe Rs ' . abs($wallet) . '. Please add this amount to your wallet before you delete your account.';
+        } else {
+            $empty = array_fill_keys(['name', 'password', 'phone', 'address', 'region', 'state', 'city', 'pin_code', 'email', 'license_no', 'driving_expire', 'driving_exp', 'car_no', 'gender', 'dob', 'date_of_birth', 'bank_chaque', 'latitude', 'longitude', 'preffered_location', 'home_address', 'device_id', 'user_gcm_code', 'insurance_no', 'insurance', 'driving_licence_no', 'pan_card', 'aadhar_card', 'vehical_imege', 'otp', 'ifsc_code', 'upi_id', 'driving_licence_photo', 'driving_licence_photo_back', 'police_verification_document', 'referral_code', 'friends_code', 'emergency_contact1', 'emergency_contact2', 'emergency_contact1_email', 'emergency_contact2_email'], null);
+            $empty += array_fill_keys(['aadhar_card_f', 'aadhar_card_b', 'bank_name', 'account_number', 'user_image'], '');
+            $this->db->where('id', (int) $id)->update('driver_details', $empty + ['user_name' => 'Deleted driver', 'user_status' => 'Deleted', 'is_active' => 0, 'online_ofline' => 0]);
+            $this->end_sessions($id, 'deleted');
+        }
+        $this->db->trans_complete();
+        return $problem === '' && $this->db->trans_status() === FALSE ? 'The account could not be deleted. Please try again.' : $problem;
+    }
+
     /** Ends the session of the token in this request. Returns its driver id, or 0. */
     public function logout()
     {
@@ -580,6 +612,37 @@ class Driver_auth_model extends CI_Model
     }
 
     // ---------------------------------------------------------------- limits
+
+    /**
+     * Checks the OTP that the customer tells the driver at the start and the end of a ride.
+     * Returns '' when it is right. The tries are counted in the database before the check,
+     * so more requests or another login do not give more tries.
+     */
+    public function ride_otp_error($driver_id, $booking_id, $stored, $given)
+    {
+        $given = is_string($given) ? trim($given) : '';
+        if (!preg_match('/^[0-9]{4}$/D', $given)) {
+            return 'OTP invalid';
+        }
+        $window = (int) $this->config->item('ride_otp_window');
+        $locked = 'Too many wrong OTP entries. Please try again after ' . (int) ceil($window / 60) . ' minutes.';
+
+        $driver_try = $this->hit('ride_otp_driver:' . (int) $driver_id, (int) $this->config->item('ride_otp_driver_per_hour'), 3600);
+        if (!$driver_try) {
+            return 'Too many wrong OTP entries. Please try again later.';
+        }
+        $booking_key = 'ride_otp:' . (int) $booking_id;
+        if (!$this->hit($booking_key, (int) $this->config->item('ride_otp_wrong'), $window)) {
+            $this->delete_attempts('id = ?', [$driver_try]);
+            return $locked;
+        }
+        if (!hash_equals(trim((string) $stored), $given)) {
+            return 'OTP invalid';
+        }
+        $this->delete_attempts('id = ?', [$driver_try]);
+        $this->forget($booking_key);
+        return '';
+    }
 
     /** Counts one try. Returns its id, or 0 when there were more than $limit in the last $seconds. */
     protected function hit($key, $limit, $seconds)

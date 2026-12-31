@@ -82,7 +82,7 @@
     <div class="modal fade" id="rechargeModal" tabindex="-1" role="dialog" aria-labelledby="rechargeModalLabel" aria-hidden="true">
         <div class="modal-dialog" role="document">
             <div class="modal-content">
-                <form method="post" action="<?php echo base_url('admin/driver_wallet_recharge'); ?>" onsubmit="if (this.sent) { return false; } this.sent = true;">
+                <form method="post" action="<?php echo base_url('admin/driver_wallet_recharge'); ?>" onsubmit="return confirmRecharge(this);">
                     <div class="modal-header">
                         <h4 class="modal-title" id="rechargeModalLabel">Recharge Driver Wallet</h4>
                         <button type="button" class="close" data-dismiss="modal" aria-label="Close">
@@ -102,7 +102,7 @@
                         </div>
                         <div class="form-group">
                             <label>Recharge Amount: <span class="text-danger">*</span></label>
-                            <input type="number" name="amount" class="form-control" required min="0.01" step="0.01" placeholder="Enter amount to recharge">
+                            <input type="number" name="amount" class="form-control" required min="0.01" max="<?php echo $max_recharge; ?>" step="0.01" placeholder="Enter amount to recharge">
                         </div>
                     </div>
                     <div class="modal-footer">
@@ -117,6 +117,15 @@
     </div>
 
     <script>
+        function confirmRecharge(form) {
+            if (form.sent) {
+                return false;
+            }
+            var amount = Number(form.amount.value).toLocaleString('en-IN', {minimumFractionDigits: 2});
+            form.sent = confirm('Add Rs ' + amount + ' to the wallet of ' + $('#driver_name').val() + '? It cannot be taken back here.');
+            return form.sent;
+        }
+
         function rechargeWallet(driverId, driverName, currentBalance) {
             $('#driver_id').val(driverId);
             $('#driver_name').val(driverName);

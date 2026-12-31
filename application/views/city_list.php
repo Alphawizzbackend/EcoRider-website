@@ -127,13 +127,12 @@
     <div class="container-fluid">
         <div class="row page-titles">
             <div class="col-md-5 align-self-center">
-                <h3 class="text-themecolor"> Add City & List</h3>
+                <h3 class="text-themecolor">Cities and rates</h3>
             </div>
             <div class="col-md-7 align-self-center">
                 <ol class="breadcrumb">
-                    <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                    <li class="breadcrumb-item">City</li>
-                    <li class="breadcrumb-item active">Add City & List</li>
+                    <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                    <li class="breadcrumb-item active">Cities and rates</li>
                 </ol>
             </div>
             <div class="">
@@ -325,104 +324,47 @@
 <table id="cityList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
 <thead>
 <tr>
-<th>ID</th><th>City Name</th><th>Vehicle Type</th><th>Trip Type</th><th>Hourly Rate</th><th>Overtime Rate</th><th>Night Rate</th><th>Night Hours</th><th>Per KM Charge</th><th>Status</th><th>Action</th>
+<th class="ui-main ui-fix">ID</th>
+<th class="ui-main ui-fix">City Name</th>
+<th class="ui-main">Vehicle Type</th>
+<th class="ui-main">Trip Type</th>
+<th class="ui-main">Status</th>
+<th class="ui-main ui-num">Hourly Rate</th>
+<th class="ui-num">Overtime Rate</th>
+<th class="ui-num">Night Rate</th>
+<th>Night Hours</th>
+<th class="ui-num">Per KM Charge</th>
+<th class="ui-main ui-act">Action</th>
 </tr>
 </thead>
 <tbody>
-<?php if ($list['rows']) {
-foreach ($list['rows'] as $row1) {
-$car_dtls = (object) array_map(array('Admin_list', 'e'), $row1); ?>
+<?php foreach ($list['rows'] as $row1) {
+    $car_dtls = (object) array_map(array('Admin_list', 'e'), $row1);
+    $is_on = $car_dtls->status == '1'; ?>
 <tr>
 <td class="center"><?= $car_dtls->id ?></td>
-<td class="center"><?php echo $car_dtls->name; ?></td>
-                                                <td class="center"><?php echo $car_dtls->car_model ?: '-'; ?></td>
-                                                <td class="center"><?php echo $car_dtls->trip_type ?: '-'; ?></td>
-
-                                                <td class="center">
-                                                    <span class="badge bg-success">
-                                                        <i class="fas fa-clock"></i>
-                                                        ₹<?php echo number_format((float) $car_dtls->hourly_rate, 2); ?>/hr
-                                                    </span>
-                                                </td>
-
-                                                <td class="center">
-                                                    <span class="badge bg-warning">
-                                                        <i class="fas fa-plus-circle"></i>
-                                                        ₹<?php echo number_format((float) $car_dtls->overtime_rate, 2); ?>/hr
-                                                        <br><small>&lt;60m: ₹<?php echo number_format((float) $car_dtls->overtime_rate / 60, 2); ?>/min</small>
-                                                    </span>
-                                                </td>
-
-                                                <td class="center">
-                                                    <span class="badge bg-danger">
-                                                        <i class="fas fa-moon"></i>
-                                                        ₹<?php echo number_format((float) $car_dtls->night_rate, 2); ?>/hr
-                                                    </span>
-                                                </td>
-
+<td class="center"><?= $car_dtls->name ?></td>
+<td class="center"><?= $car_dtls->car_model ?: '-' ?></td>
+<td class="center"><?= $car_dtls->trip_type ?: '-' ?></td>
+<td class="center"><a class="ui-status <?= $is_on ? 'is-active' : 'is-inactive' ?> waves-effect" href="javascript:void(0);" title="<?= $is_on ? 'Active' : 'Inactive' ?>, click to change"
+    onclick="sweetalert('<?= $car_dtls->id ?>','<?= $car_dtls->status ?>','<?= base_url('admin/updateStatus1') ?>','city','status','<?= $is_on ? 'Deactivated' : 'Activated' ?>','id');"><?= $is_on ? 'Active' : 'Inactive' ?></a></td>
+<td class="center">₹<?= number_format((float) $car_dtls->hourly_rate, 2) ?>/hr</td>
+<td class="center">₹<?= number_format((float) $car_dtls->overtime_rate, 2) ?>/hr<br><small>&lt;60m: ₹<?= number_format((float) $car_dtls->overtime_rate / 60, 2) ?>/min</small></td>
+<td class="center">₹<?= number_format((float) $car_dtls->night_rate, 2) ?>/hr</td>
 <td class="center"><?= $car_dtls->night_start ? substr($car_dtls->night_start, 0, 5) . ' - ' . substr($car_dtls->night_end, 0, 5) : 'Not set' ?></td>
-                                                <td class="center">
-                                                    <?php if (in_array($car_dtls->trip_type_id, [3, 4])): ?>
-                                                        <span class="badge bg-info">
-                                                            <i class="fas fa-road"></i>
-                                                            ₹<?php echo number_format((float) $car_dtls->per_km_rate, 2); ?>/km
-                                                        </span>
-                                                    <?php else: ?>
-                                                        <span class="badge bg-secondary">N/A</span>
-                                                    <?php endif; ?>
-                                                </td>
-
-                                                <td class="center">
-                                                    <?php
-                                                    $table   = 'city';
-                                                    $field   = 'status';
-                                                    $idField = 'id';
-                                                    $urls    = base_url('admin/updateStatus1');
-
-                                                    if ($car_dtls->status == '1') {
-                                                        $succ_msg = "Deactivated"; ?>
-                                                        <a class="btn btn-primary btn-sm waves-effect"
-                                                            href="javascript:void(0);"
-                                                            onclick="sweetalert('<?= $car_dtls->id ?>','<?= $car_dtls->status ?>','<?= $urls ?>','<?= $table ?>','<?= $field ?>','<?= $succ_msg ?>','<?= $idField ?>');"
-                                                            title="Active">
-                                                            <i class="fas fa-check-circle"></i> Active
-                                                        </a>
-                                                    <?php } else {
-                                                        $succ_msg = 'Activated'; ?>
-                                                        <a class="btn btn-danger btn-sm waves-effect"
-                                                            href="javascript:void(0);"
-                                                            onclick="sweetalert('<?= $car_dtls->id ?>','<?= $car_dtls->status ?>','<?= $urls ?>','<?= $table ?>','<?= $field ?>','<?= $succ_msg ?>','<?= $idField ?>');"
-                                                            title="Inactive">
-                                                            <i class="fas fa-times-circle"></i> Inactive
-                                                        </a>
-                                                    <?php } ?>
-                                                </td>
-
-                                                <td class="center">
-                                                    <a title="Update"
-                                                        href="<?php echo base_url(); ?>admin/city/<?php echo $car_dtls->id; ?>"
-                                                        class="btn btn-info btn-sm">
-                                                        <i class="fa fa-pencil-square-o"></i> Edit
-                                                    </a>
-                                                    &nbsp;&nbsp;
-                                                    <a href="<?php echo base_url(); ?>admin/delete_city/<?php echo $car_dtls->id; ?>"
-                                                        title="<?php echo $car_dtls->id; ?>"
-                                                        class="btn btn-danger btn-sm delete"
-                                                        onclick="return confirm('Are you sure you want to delete this city?')">
-                                                        <i class="fa fa-trash-o"></i> Delete
-                                                    </a>
-                                                </td>
-                                            </tr>
-                                        <?php }
-                                    } else { ?>
-                                        <tr class="odd gradeX">
-                                            <td class="center" colspan="11">
-                                                No cities match.
-                                            </td>
-                                        </tr>
-                                    <?php } ?>
-                                </tbody>
-                            </table>
+<td class="center"><?= in_array($car_dtls->trip_type_id, [3, 4]) ? '₹' . number_format((float) $car_dtls->per_km_rate, 2) . '/km' : 'N/A' ?></td>
+<td class="center">
+<a class="btn btn-sm" title="Update" href="<?= base_url() ?>admin/city/<?= $car_dtls->id ?>"><i class="fa-solid fa-pen"></i> Edit</a>
+<a href="<?= base_url() ?>admin/delete_city/<?= $car_dtls->id ?>" title="<?= $car_dtls->id ?>" class="btn btn-danger btn-sm delete"
+    onclick="return confirm('Are you sure you want to delete this city?')"><i class="fa-solid fa-trash-can"></i> Delete</a>
+</td>
+</tr>
+<?php }
+if (!$list['rows']) { ?>
+<tr class="odd gradeX"><td class="center" colspan="11">No cities match.</td></tr>
+<?php } ?>
+</tbody>
+</table>
 <?php $this->load->view('partials/list_pager', array('list' => $list)); ?>
 
 

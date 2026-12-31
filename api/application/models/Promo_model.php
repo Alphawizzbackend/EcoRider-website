@@ -10,13 +10,25 @@ class Promo_model extends CI_Model
     public function available($user_id)
     {
         $today = $this->today();
-        return $this->db->query(
+        $codes = $this->db->query(
             "SELECT p.* FROM promocode p WHERE p.status = 1 AND p.startdate <= ? AND p.enddate >= ?
             AND p.used_count + 0 < p.no_users + 0
             AND (FIND_IN_SET(?, REPLACE(p.user_id, ' ', '')) > 0 OR FIND_IN_SET('all', REPLACE(p.user_id, ' ', '')) > 0)
             ORDER BY p.enddate, p.id",
             [$today, $today, (string) (int) $user_id]
         )->result_array();
+        return array_values(array_filter($codes, function ($promo) use ($user_id) {
+            return !$this->used_by($promo, $user_id);
+        }));
+    }
+
+    // Each customer can use a code once. A cancelled booking gives it back.
+    public function used_by($promo, $user_id)
+    {
+        return $this->db->query(
+            "SELECT 1 FROM bookingdetails WHERE user_id = ? AND promo_code = LEFT(?, 50) AND status <> 'Cancelled' AND IFNULL(accept_reject, 0) <> 4 AND created_date BETWEEN ? AND ? LIMIT 1",
+            [(int) $user_id, trim((string) $promo['promocode']), $promo['startdate'], $promo['enddate']]
+        )->num_rows() > 0;
     }
 
     // Codes start and end at midnight in India, whatever the time zone of the server
@@ -47,6 +59,9 @@ class Promo_model extends CI_Model
         }
         if ($check_usage && (int) $promo['used_count'] >= (int) $promo['no_users']) {
             return 'Promo code usage limit reached.';
+        }
+        if ($check_usage && $this->used_by($promo, $user_id)) {
+            return 'You have already used this promo code.';
         }
         if ((float) $promo['min_order_amount'] > $fare) {
             return 'Not applicable. Minimum order amount is ' . $promo['min_order_amount'];

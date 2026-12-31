@@ -169,13 +169,12 @@
 <div class="page-wrapper">
     <div class="row page-titles">
         <div class="col-md-5 align-self-center">
-            <h3 class="text-themecolor">Support Messages</h3>
+            <h3 class="text-themecolor">Chat support</h3>
         </div>
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                <li class="breadcrumb-item">Support</li>
-                <li class="breadcrumb-item active">Messages</li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                <li class="breadcrumb-item active">Chat support</li>
             </ol>
         </div>
         <div class="">
@@ -340,7 +339,7 @@
                         <div class="message ${messageClass}">
                             <div class="message-bubble">
                                 <div class="message-sender" style="font-weight: bold; font-size: 12px; margin-bottom: 5px;">
-                                    ${senderName}
+                                    ${escapeHtml(senderName)}
                                 </div>
                                 <div class="message-text">${escapeHtml(reply.reply_message)}</div>
                             </div>
@@ -478,7 +477,7 @@
         }
 
         function escapeHtml(unsafe) {
-            return unsafe
+            return String(unsafe === null || unsafe === undefined ? '' : unsafe)
                 .replace(/&/g, "&amp;")
                 .replace(/</g, "&lt;")
                 .replace(/>/g, "&gt;")

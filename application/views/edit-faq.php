@@ -9,8 +9,8 @@
                 </div>
                 <div class="col-md-7 align-self-center">
                     <ol class="breadcrumb">
-                        <li class="breadcrumb-item"><a href="<?php echo base_url();?>admin/dashboard">Home</a></li>
-                        <li class="breadcrumb-item">FAQ</li>
+                        <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                        <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/faq">FAQ</a></li>
                         <li class="breadcrumb-item active">Edit</li>
                     </ol>
                 </div>
@@ -80,15 +80,11 @@
 								   </div>
 								  
                                     </div>
-                                </div>
-								   </div>
-								   </div>
 								</form>
 								<!-- -->
                             </div>
                         </div>
                     </div>
 				</div>
-			</div>		
-
-
+			</div>
+<?php include "includes/admin-footer.php"; ?>

@@ -4,13 +4,13 @@
   
   <div class="row page-titles">
     <div class="col-md-5 align-self-center">
-      <h3 class="text-themecolor">Driver Details</h3>
+      <h3 class="text-themecolor">Driver details</h3>
     </div>
     <div class="col-md-7 align-self-center">
       <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-        <li class="breadcrumb-item">Driver Details</li>
-        <li class="breadcrumb-item active">View</li>
+        <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+        <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/view_driver">Drivers</a></li>
+        <li class="breadcrumb-item active">Details</li>
       </ol>
     </div>
 
@@ -111,15 +111,15 @@
                                                 <tbody>
                                                     <tr>
                                                         <td><strong><i class="fa fa-user"></i> Full Name</strong></td>
-                                                        <td><?php echo $driver_details->user_name; ?></td>
+                                                        <td><?php echo Admin_list::e($driver_details->user_name); ?></td>
                                                     </tr>
                                                     <tr>
                                                         <td><strong><i class="fa fa-phone"></i> Phone Number</strong></td>
-                                                        <td><?php echo $driver_details->phone; ?></td>
+                                                        <td><?php echo Admin_list::e($driver_details->phone); ?></td>
                                                     </tr>
                                                     <tr>
                                                         <td><strong><i class="fa fa-envelope"></i> Email Address</strong></td>
-                                                        <td><?php echo $driver_details->email; ?></td>
+                                                        <td><?php echo Admin_list::e($driver_details->email); ?></td>
                                                     </tr>
                                                     <tr>
                                                         <td><strong><i class="fa fa-birthday-cake"></i> Date of Birth</strong></td>
@@ -128,11 +128,11 @@
                                                     </tr>
                                                     <tr>
                                                         <td><strong><i class="fa fa-male"></i> Gender</strong></td>
-                                                        <td><?php echo $driver_details->gender; ?></td>
+                                                        <td><?php echo Admin_list::e($driver_details->gender); ?></td>
                                                     </tr>
                                                     <tr>
                                                         <td><strong><i class="fa fa-wallet"></i> Driver Wallet</strong></td>
-                                                        <td><?php echo $driver_details->wallet_amount; ?></td>
+                                                        <td><?php echo Admin_list::e($driver_details->wallet_amount); ?></td>
                                                     </tr>
                                                 </tbody>
                                             </table>
@@ -145,7 +145,7 @@
                                                 <tbody>
                                                     <tr>
                                                         <td><strong>License Number</strong></td>
-                                                        <td><?php echo $driver_details->license_no; ?></td>
+                                                        <td><?php echo Admin_list::e($driver_details->license_no); ?></td>
                                                     </tr>
                                                     <tr>
                                                         <td><strong>License Expire</strong></td>
@@ -154,15 +154,15 @@
                                                     </tr>
                                                     <tr>
                                                         <td><strong>Driving Experience</strong></td>
-                                                        <td><?php echo $driver_details->driving_exp; ?> years</td>
+                                                        <td><?php echo Admin_list::e($driver_details->driving_exp); ?> years</td>
                                                     </tr>
                                                     <tr>
                                                         <td><strong>Alcohol Consumption</strong></td>
-                                                        <td><?php echo $driver_details->driver_console_alcohal; ?></td>
+                                                        <td><?php echo Admin_list::e($driver_details->driver_console_alcohal); ?></td>
                                                     </tr>
                                                     <tr>
                                                         <td><strong>Is Verified</strong></td>
-                                                        <td><?php echo ($driver_details->is_verified == 1) ? 'Yes' : 'No'; ?></td>
+                                                        <td><?php echo ($driver_details->is_verified == 1) ? 'Yes' : ($driver_details->is_verified == 2 ? 'No, new licence to check' : 'No'); ?></td>
                                                     </tr>
                                                     <tr>
                                                         <td><strong>Is Active</strong></td>
@@ -181,23 +181,23 @@
                                                 <tbody>
                                                     <tr>
                                                         <td><strong>Address</strong></td>
-                                                        <td><?php echo $driver_details->address; ?></td>
+                                                        <td><?php echo Admin_list::e($driver_details->address); ?></td>
                                                     </tr>
                                                     <tr>
                                                         <td><strong>Region</strong></td>
-                                                        <td><?php echo $driver_details->region; ?></td>
+                                                        <td><?php echo Admin_list::e($driver_details->region); ?></td>
                                                     </tr>
                                                     <tr>
                                                         <td><strong>State</strong></td>
-                                                        <td><?php echo $driver_details->state; ?></td>
+                                                        <td><?php echo Admin_list::e($driver_details->state); ?></td>
                                                     </tr>
                                                     <tr>
                                                         <td><strong>City</strong></td>
-                                                        <td><?php echo $driver_details->city; ?></td>
+                                                        <td><?php echo Admin_list::e($driver_details->city); ?></td>
                                                     </tr>
                                                     <tr>
                                                         <td><strong>Pincode</strong></td>
-                                                        <td><?php echo $driver_details->pin_code; ?></td>
+                                                        <td><?php echo Admin_list::e($driver_details->pin_code); ?></td>
                                                     </tr>
                                                 </tbody>
                                             </table>
@@ -212,11 +212,11 @@
                                                 <tbody>
                                                     <tr>
                                                         <td><strong>Contact Number</strong></td>
-                                                        <td><?php echo $driver_details->emergency_contact1; ?></td>
+                                                        <td><?php echo Admin_list::e($driver_details->emergency_contact1); ?></td>
                                                     </tr>
                                                     <tr>
                                                         <td><strong>Email</strong></td>
-                                                        <td><?php echo $driver_details->emergency_contact1_email; ?></td>
+                                                        <td><?php echo Admin_list::e($driver_details->emergency_contact1_email); ?></td>
                                                     </tr>
                                                 </tbody>
                                             </table>
@@ -227,11 +227,11 @@
                                                 <tbody>
                                                     <tr>
                                                         <td><strong>Contact Number</strong></td>
-                                                        <td><?php echo $driver_details->emergency_contact2; ?></td>
+                                                        <td><?php echo Admin_list::e($driver_details->emergency_contact2); ?></td>
                                                     </tr>
                                                     <tr>
                                                         <td><strong>Email</strong></td>
-                                                        <td><?php echo $driver_details->emergency_contact2_email; ?></td>
+                                                        <td><?php echo Admin_list::e($driver_details->emergency_contact2_email); ?></td>
                                                     </tr>
                                                 </tbody>
                                             </table>
@@ -246,19 +246,19 @@
                                                 <tbody>
                                                     <tr>
                                                         <td><strong>Bank Name</strong></td>
-                                                        <td><?php echo $driver_details->bank_name; ?></td>
+                                                        <td><?php echo Admin_list::e($driver_details->bank_name); ?></td>
                                                     </tr>
                                                     <tr>
                                                         <td><strong>Account Number</strong></td>
-                                                        <td><?php echo $driver_details->account_number; ?></td>
+                                                        <td><?php echo Admin_list::e($driver_details->account_number); ?></td>
                                                     </tr>
                                                     <tr>
                                                         <td><strong>IFSC Code</strong></td>
-                                                        <td><?php echo $driver_details->ifsc_code; ?></td>
+                                                        <td><?php echo Admin_list::e($driver_details->ifsc_code); ?></td>
                                                     </tr>
                                                     <tr>
                                                         <td><strong>UPI ID</strong></td>
-                                                        <td><?php echo $driver_details->upi_id; ?></td>
+                                                        <td><?php echo Admin_list::e($driver_details->upi_id); ?></td>
                                                     </tr>
                                                 </tbody>
                                             </table>
@@ -277,7 +277,7 @@
                                                         ? base_url('upload/customer_profiles/' . $driver_details->aadhar_card_f)
                                                         : base_url('upload/customer_profiles/images.jpg');
                                                     ?>
-                                                    <img data-enlargable src="<?php echo $aadhaar_front; ?>" alt="Aadhaar Front" width="150" class="mt-2">
+                                                    <img data-enlargable src="<?php echo Admin_list::e($aadhaar_front); ?>" alt="Aadhaar Front" width="150" class="mt-2">
                                                 </div>
                                                 <div class="col-md-3 text-center">
                                                     <strong>Aadhaar Card Back</strong><br>
@@ -286,13 +286,13 @@
                                                         ? base_url('upload/customer_profiles/' . $driver_details->aadhar_card_b)
                                                         : base_url('upload/customer_profiles/images.jpg');
                                                     ?>
-                                                    <img data-enlargable src="<?php echo $aadhaar_back; ?>" alt="Aadhaar Back" width="150" class="mt-2">
+                                                    <img data-enlargable src="<?php echo Admin_list::e($aadhaar_back); ?>" alt="Aadhaar Back" width="150" class="mt-2">
                                                 </div>
                                                 <div class="col-md-3 text-center">
                                                     <strong>Profile Image</strong><br>
                                                     <img data-enlargable
                                                         src="<?php echo !empty($driver_details->user_image) && file_exists(FCPATH . 'upload/customer_profiles/' . $driver_details->user_image)
-                                                                ? base_url('upload/customer_profiles/' . $driver_details->user_image)
+                                                                ? Admin_list::e(base_url('upload/customer_profiles/' . $driver_details->user_image))
                                                                 : base_url('upload/customer_profiles/images.jpg'); ?>"
                                                         alt="Profile Image"
                                                         width="150" class="mt-2">
@@ -301,7 +301,7 @@
                                                     <strong>Police Verification</strong><br>
                                                     <img data-enlargable
                                                         src="<?php echo !empty($driver_details->police_verification_document) && file_exists(FCPATH . 'upload/customer_profiles/' . $driver_details->police_verification_document)
-                                                                ? base_url('upload/customer_profiles/' . $driver_details->police_verification_document)
+                                                                ? Admin_list::e(base_url('upload/customer_profiles/' . $driver_details->police_verification_document))
                                                                 : base_url('upload/customer_profiles/images.jpg'); ?>"
                                                         alt="Police Verification"
                                                         width="150" class="mt-2">
@@ -312,7 +312,7 @@
                                                     <strong>Driving License Front</strong><br>
                                                     <img data-enlargable
                                                         src="<?php echo !empty($driver_details->driving_licence_photo) && file_exists(FCPATH . 'upload/customer_profiles/' . $driver_details->driving_licence_photo)
-                                                                ? base_url('upload/customer_profiles/' . $driver_details->driving_licence_photo)
+                                                                ? Admin_list::e(base_url('upload/customer_profiles/' . $driver_details->driving_licence_photo))
                                                                 : base_url('upload/customer_profiles/images.jpg'); ?>"
                                                         alt="Licence Front"
                                                         width="150" class="mt-2">
@@ -321,7 +321,7 @@
                                                     <strong>Driving License Back</strong><br>
                                                     <img data-enlargable
                                                         src="<?php echo !empty($driver_details->driving_licence_photo_back) && file_exists(FCPATH . 'upload/customer_profiles/' . $driver_details->driving_licence_photo_back)
-                                                                ? base_url('upload/customer_profiles/' . $driver_details->driving_licence_photo_back)
+                                                                ? Admin_list::e(base_url('upload/customer_profiles/' . $driver_details->driving_licence_photo_back))
                                                                 : base_url('upload/customer_profiles/images.jpg'); ?>"
                                                         alt="Licence Back"
                                                         width="150" class="mt-2">

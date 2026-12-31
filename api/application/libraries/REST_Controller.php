@@ -668,6 +668,15 @@ abstract class REST_Controller extends CI_Controller {
             return;
         }
 
+        // Every value must be one readable text before anything else looks at it
+        $endpoint = $controller_path.'/'.strtolower($controller_method);
+        $refusal = $this->_unreadable_request($endpoint);
+        if ($refusal !== NULL)
+        {
+            $this->response($refusal, self::HTTP_OK);
+            return;
+        }
+
         // Driver endpoints need the token of a logged-in driver, see config/driver_auth.php
         $refusal = $this->_driver_refusal($controller_path, strtolower($controller_method));
         if ($refusal === NULL)
@@ -678,6 +687,14 @@ abstract class REST_Controller extends CI_Controller {
         if ($refusal !== NULL)
         {
             $this->response($refusal[0], $refusal[1]);
+            return;
+        }
+
+        // The rules for the single fields, see config/input_rules.php
+        $refusal = $this->_input_refusal($endpoint);
+        if ($refusal !== NULL)
+        {
+            $this->response($refusal, self::HTTP_OK);
             return;
         }
 
@@ -851,6 +868,92 @@ abstract class REST_Controller extends CI_Controller {
             return [['status' => FALSE, 'message' => 'Booking not found'], self::HTTP_OK];
         }
         $this->_endpoint_allowed = TRUE;
+        return NULL;
+    }
+
+    /**
+     * Removes surrounding spaces and invisible characters from every value of the request.
+     *
+     * @param string $endpoint Path and method, for example authentication/login_post
+     * @return array|null The answer, or NULL when the request can be used
+     */
+    private function _unreadable_request($endpoint)
+    {
+        require_once APPPATH.'libraries/Input_rules.php';
+        $this->config->load('input_rules', FALSE, TRUE);
+        $rules = (array) $this->config->item('input_rules');
+        $harmless = ! empty($rules[$endpoint]['harmless']);
+        $type = isset($_SERVER['CONTENT_TYPE']) ? $_SERVER['CONTENT_TYPE'] : '';
+        if ( ! $harmless && empty($_POST) && empty($_FILES) && ! empty($_SERVER['CONTENT_LENGTH']) && stripos($type, 'multipart/form-data') === 0)
+        {
+            // PHP drops the whole request when it is larger than post_max_size
+            return ['status' => FALSE, 'message' => 'The pictures are too large. Please choose smaller ones.'];
+        }
+        $wrong = [];
+        foreach ([&$_POST, &$_GET, &$_REQUEST, &$this->_post_args, &$this->_get_args, &$this->_query_args, &$this->_args] as &$values)
+        {
+            foreach ((array) $values as $name => $value)
+            {
+                $clean = Input_rules::clean($name, $value);
+                if ($clean === NULL && $value !== NULL)
+                {
+                    $wrong[$name] = Input_rules::INVALID;
+                    $clean = '';
+                }
+                $values[$name] = $clean;
+            }
+        }
+        unset($values);
+        return $wrong && ! $harmless ? ['status' => FALSE, 'message' => Input_rules::INVALID, 'errors' => $wrong] : NULL;
+    }
+
+    /**
+     * @param string $endpoint Path and method, for example authentication/login_post
+     * @return array|null The answer, or NULL when the endpoint may run
+     */
+    private function _input_refusal($endpoint)
+    {
+        $all = (array) $this->config->item('input_rules');
+        $rules = isset($all[$endpoint]) ? $all[$endpoint] : ['fields' => []];
+        if ( ! empty($rules['harmless']))
+        {
+            return NULL;
+        }
+        $error = Input_rules::files_error($_FILES, ! empty($rules['webp']));
+        if ($error !== '')
+        {
+            return ['status' => FALSE, 'message' => $error];
+        }
+        $values = $this->_args;
+        if ( ! empty($rules['unless_paid']) && ! empty($values['order_id']) && ! empty($values['signature']) && empty($values['use_wallet'])
+            && ! in_array(strtolower(isset($values['payment_type']) ? (string) $values['payment_type'] : ''), ['cash', 'wallet', 'wallet_payment'], TRUE))
+        {
+            return NULL;
+        }
+        $stored = NULL;
+        if (isset($rules['stored']))
+        {
+            list($table, $id) = $rules['stored'];
+            $this->load->database();
+            $stored = $this->db->get_where($table, ['id' => (int) (isset($values[$id]) ? $values[$id] : 0)])->row_array();
+            if ( ! $stored)
+            {
+                return NULL; // the endpoint gives its own answer
+            }
+        }
+        list($change, $errors) = (new Input_rules)->check($rules, $values, $stored);
+        foreach (isset($rules['files']) ? $rules['files'] : [] as $field => $label)
+        {
+            if (empty($_FILES[$field]['size']))
+            {
+                $errors[$field] = 'Please add the '.$label.'.';
+            }
+        }
+        if ($errors)
+        {
+            return ['status' => FALSE, 'message' => reset($errors), 'errors' => $errors];
+        }
+        $this->_set_request_values($change);
         return NULL;
     }
 

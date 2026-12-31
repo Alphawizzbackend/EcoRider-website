@@ -63,13 +63,12 @@
     <!-- ============================================================== -->
     <div class="row page-titles">
         <div class="col-md-5 align-self-center">
-            <h3 class="text-themecolor">Current Booking List</h3>
+            <h3 class="text-themecolor">Rides</h3>
         </div>
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="javascript:void(0)">Home</a></li>
-                <li class="breadcrumb-item ">Ride Management</li>
-                <li class="breadcrumb-item active">Assign Driver</li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                <li class="breadcrumb-item active">Rides</li>
             </ol>
         </div>
 
@@ -91,8 +90,11 @@
         <!-- Start Page Content -->
         <!-- ============================================================== -->
         <div class="card-group customCardBooking">
-<?php foreach ($cards as $value => $card) { ?>
-<div class="card" style="margin: 3px;">
+<?php
+$card_on = $list['filters']['accept_reject']['value'];
+$card_on = $card_on !== '' ? $card_on : ($list['filters']['day']['value'] ?: 'all');
+foreach ($cards as $value => $card) { ?>
+<div class="card<?= $value === $card_on ? ' is-on' : '' ?>" style="margin: 3px;">
 <a href="<?= site_url('admin/pointview') . ($value === 'today' ? '?day=today' : '?accept_reject=' . $value) ?>">
 <div class="card-body">
 <h3><?= $card[1] ?></h3>
@@ -320,7 +322,7 @@
         }
 
         function escapeHtml(unsafe) {
-            return unsafe
+            return String(unsafe === null || unsafe === undefined ? '' : unsafe)
                 .replace(/&/g, "&amp;")
                 .replace(/</g, "&lt;")
                 .replace(/>/g, "&gt;")

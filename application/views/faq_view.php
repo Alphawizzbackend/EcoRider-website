@@ -7,13 +7,12 @@
    <!-- ============================================================== -->
    <div class="row page-titles">
       <div class="col-md-5 align-self-center">
-         <h3 class="text-themecolor"> Add FAQ</h3>
+         <h3 class="text-themecolor">FAQ</h3>
       </div>
       <div class="col-md-7 align-self-center">
          <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="<?php echo base_url();?>admin/dashboard">Home</a></li>
-            <li class="breadcrumb-item">FAQ</li>
-            <li class="breadcrumb-item active">Add FAQ</li>
+            <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+            <li class="breadcrumb-item active">FAQ</li>
          </ol>
       </div>
       <div class="">
@@ -91,23 +90,26 @@
 <table id="faqList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
 <thead>
 <tr>
-<th>Id</th>
-<th>Shown To</th>
-<th>Question</th>
+<th class="ui-main ui-fix">Id</th>
+<th class="ui-main">Question</th>
 <th>Answer</th>
-<th>Status</th>
-<th>Action</th>
+<th class="ui-main">Shown To</th>
+<th class="ui-main">Status</th>
+<th class="ui-main ui-act">Action</th>
 </tr>
 </thead>
 <tbody>
 <?php foreach ($list['rows'] as $row1) { ?>
 <tr>
 <td class="center"><?= Admin_list::e($row1['id']) ?></td>
-<td class="center"><?= $row1['audience'] === 'driver' ? 'Drivers' : 'Customers' ?></td>
 <td class="center wrap-text"><?= Admin_list::e($row1['title']) ?></td>
 <td class="center wrap-text"><?= nl2br(Admin_list::e($row1['description'])) ?></td>
-<td class="center"><?= isset($row1['is_active']) && !$row1['is_active'] ? '<span class="label label-warning">Hidden</span>' : '<span class="label label-success">Shown</span>' ?></td>
-<td class="center"><a href="<?= base_url() ?>admin/edit_faq/<?= (int) $row1['id'] ?>" title="Edit"><i class="fa fa-pencil-square-o"></i></a>&nbsp;&nbsp;<a href="#" title="<?= (int) $row1['id'] ?>" class="delete"><i class="fa fa-trash-o "></i></a></td>
+<td class="center"><?= $row1['audience'] === 'driver' ? 'Drivers' : 'Customers' ?></td>
+<td class="center"><?= isset($row1['is_active']) && !$row1['is_active'] ? '<span class="ui-status is-hidden">Hidden</span>' : '<span class="label label-success">Shown</span>' ?></td>
+<td class="center">
+<a class="btn btn-sm" href="<?= base_url() ?>admin/edit_faq/<?= (int) $row1['id'] ?>" title="Edit"><i class="fa-solid fa-pen"></i> Edit</a>
+<a href="#" title="<?= (int) $row1['id'] ?>" class="delete btn btn-sm btn-danger"><i class="fa-solid fa-trash-can"></i> Delete</a>
+</td>
 </tr>
 <?php }
 if (!$list['rows']) { ?>
@@ -142,9 +144,9 @@ var id = $(this).attr('title');
     type:'post',
     data:{'id':id},
     success:function(cancel){
-        console.log(cancel);
-        if(cancel==1){
+        if($.trim(cancel)=='1'){
             th.hide();
+            alert("The FAQ was deleted.");
             location.reload();
         }
         else{

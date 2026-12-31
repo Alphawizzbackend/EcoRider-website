@@ -6,13 +6,12 @@
 <!-- ============================================================== -->
 <div class="row page-titles">
    <div class="col-md-5 align-self-center">
-      <h3 class="text-themecolor">Add New Role</h3>
+      <h3 class="text-themecolor">Roles</h3>
    </div>
    <div class="col-md-7 align-self-center">
       <ol class="breadcrumb">
-         <li class="breadcrumb-item"><a href="<?php echo base_url();?>admin/dashboard">Home</a></li>
-         <li class="breadcrumb-item">RM</li>
-         <li class="breadcrumb-item active">Add New</li>
+         <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+         <li class="breadcrumb-item active">Roles</li>
       </ol>
    </div>
    <div class="">
@@ -54,7 +53,7 @@
 							<div style="margin:16px; margin-bottom:0; clear:both;">
 							   <!--<a href="#"  data-toggle="modal" data-target="#myModal">Add Role</a>-->
 							   <input href="#"  data-toggle="modal" data-target="#myModal" type="button" class="btn btn-primary" value="Add Role" id="promoedit">
-							   <input href="#"  data-toggle="modal" data-target="#myModal1" style="margin-left:6px;" type="button" class="btn btn-primary" value="Delete Role" id="promoedit">
+							   <input href="#"  data-toggle="modal" data-target="#myModal1" style="margin-left:6px;" type="button" class="btn btn-danger" value="Delete Role" id="promoedit">
 							   <!--<a href="#"  data-toggle="modal" data-target="#myModal1" style="margin-left:25px;">Delete Role</a>--> 
 							</div>
 						 </div>

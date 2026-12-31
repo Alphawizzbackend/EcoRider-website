@@ -1,3 +1,13 @@
+<?php
+// The screens in config/admin_ui.php use the new design (admin_ui_header.php), all other screens keep the header below
+$this->config->load('admin_ui');
+$admin_ui_screen = isset($_ci_view) ? preg_replace('/\.php$/', '', $_ci_view) : '';
+$admin_ui_screen = $this->config->config['admin_ui'][$admin_ui_screen] ?? null;
+if ($admin_ui_screen) {
+    include 'includes/admin_ui_header.php';
+    return;
+}
+?>
 <!DOCTYPE html>
 <html lang="en">
 <?php

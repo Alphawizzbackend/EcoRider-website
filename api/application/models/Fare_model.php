@@ -18,7 +18,8 @@ class Fare_model extends CI_Model
             return null;
         }
         return $this->db->query(
-            "SELECT * FROM city WHERE LOWER(TRIM(name)) = LOWER(?) AND car_model_id = ? AND status = 1 ORDER BY id LIMIT 1",
+            // The names are stored as latin1. Without CONVERT a city name in Hindi stops the query.
+            "SELECT * FROM city WHERE LOWER(TRIM(name)) = LOWER(CONVERT(? USING latin1)) AND car_model_id = ? AND status = 1 ORDER BY id LIMIT 1",
             [$city_name, (int) $car_model_id]
         )->row();
     }

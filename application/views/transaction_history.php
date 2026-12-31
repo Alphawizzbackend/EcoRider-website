@@ -14,12 +14,12 @@
 
     <div class="row page-titles">
         <div class="col-md-5 align-self-center">
-            <h3 class="text-themecolor">Transaction</h3>
+            <h3 class="text-themecolor">Transactions</h3>
         </div>
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                <li class="breadcrumb-item active">Transaction</li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                <li class="breadcrumb-item active">Transactions</li>
             </ol>
         </div>
 
@@ -40,15 +40,15 @@
 <table id="transactionList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
 <thead>
 <tr>
-<th>Date</th>
-<th>Record Type</th>
-<th>Customer</th>
-<th>Driver</th>
-<th>Booking Id</th>
-<th>Amount</th>
+<th class="ui-main ui-fix">Date</th>
+<th class="ui-main">Record Type</th>
+<th class="ui-main">Customer</th>
+<th class="ui-main">Driver</th>
+<th class="ui-main">Booking Id</th>
+<th class="ui-main ui-num">Amount</th>
+<th class="ui-main">Status</th>
 <th>Method</th>
 <th>Transaction Id</th>
-<th>Status</th>
 <th>Note</th>
 </tr>
 </thead>
@@ -61,9 +61,9 @@
 <td class="center"><?php if ($row1['driver_id']) { ?><?= Admin_list::e($row1['driver_name'] ?? 'Deleted driver') ?><br><small>ID <?= (int) $row1['driver_id'] ?></small><?php } else { echo '-'; } ?></td>
 <td class="center"><?= Admin_list::e($row1['booking_id'] ?: '-') ?></td>
 <td class="center">₹<?= number_format((float) $row1['amount'], 2) ?></td>
+<td class="center"><?= Admin_list::status($row1['status']) ?></td>
 <td class="center"><?= Admin_list::e($row1['method']) ?></td>
 <td class="center"><?= Admin_list::e($row1['transaction_id'] !== '' ? $row1['transaction_id'] : '-') ?></td>
-<td class="center"><?= Admin_list::e($row1['status']) ?></td>
 <td style="white-space: normal; min-width: 180px;"><?= Admin_list::e($row1['note']) ?></td>
 </tr>
 <?php }

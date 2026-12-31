@@ -148,7 +148,7 @@ class Admin_list
                         if (!$this->is_date($value)) {
                             $ok = false;
                         } else {
-                            $dates[$filter['type']] = $value;
+                            $dates[isset($filter['pair']) ? $filter['pair'] : ''][$filter['type']] = $value;
                             $where[] = $filter['column'] . ($filter['type'] === 'from' ? ' >= ?' : ' < ?');
                             $binds[] = $filter['type'] === 'from' ? $value : date('Y-m-d', strtotime($value . ' +1 day'));
                         }
@@ -166,8 +166,10 @@ class Admin_list
             }
         }
 
-        if (isset($dates['from'], $dates['to']) && $dates['from'] > $dates['to']) {
-            $errors[] = 'The "from" date is after the "to" date.';
+        foreach ($dates as $range) {
+            if (isset($range['from'], $range['to']) && $range['from'] > $range['to']) {
+                $errors[] = 'The "from" date is after the "to" date.';
+            }
         }
         // never show the full list as if it was the answer to an unusable filter
         if ($errors) {
@@ -281,5 +283,14 @@ class Admin_list
     public static function e($value)
     {
         return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    /**
+     * Status word of a row. The colour belongs to the state (.ui-status.is-... in assets/css/admin-theme.css).
+     */
+    public static function status($label, $state = '')
+    {
+        $state = preg_replace('/[^a-z]/', '', strtolower($state !== '' ? $state : (string) $label));
+        return '<span class="ui-status is-' . $state . '">' . self::e($label) . '</span>';
     }
 }

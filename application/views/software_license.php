@@ -58,7 +58,7 @@
                   
                   <div class="">
 				  <?php   $id = (int) $_GET['idp'];
-                           $query = $this->db->query("SELECT * FROM  License WHERE  id ='$id'");
+                           $query = $this->db->query("SELECT * FROM  license WHERE  id ='$id'");
                            $row = $query->row('places'); ?>
                      <div class="col-md-12">
 							<div class="form-group">

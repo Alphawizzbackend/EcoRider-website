@@ -16,7 +16,7 @@ foreach ($list['rows'] as $message) {
                     <?= $message['reply_count'] > 0 ? '• ' . (int) $message['reply_count'] . ($message['reply_count'] == 1 ? ' reply' : ' replies') : '' ?>
                 </div>
             </div>
-            <div class="text-right"><span class="badge badge-<?= $message['reply_count'] > 0 ? 'success' : 'warning' ?>"><?= $message['reply_state'] ?></span></div>
+            <div class="text-right"><span class="badge badge-<?= $message['unanswered'] ? 'warning' : 'success' ?>"><?= $message['unanswered'] ? ($message['reply_count'] > 0 ? 'Unanswered' : 'New') : 'Replied' ?></span></div>
         </div>
     </div>
 <?php }

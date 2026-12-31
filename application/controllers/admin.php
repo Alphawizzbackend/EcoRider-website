@@ -29,6 +29,7 @@ class Admin extends CI_Controller
         $this->load->helper('pagination');
         $this->load->helper('booking_state');
         $this->load->library('admin_list');
+        $this->load->library('account_form');
 
         session_start();
 
@@ -101,7 +102,11 @@ class Admin extends CI_Controller
 
         $shared = array('dashboard', 'userdashboard', 'get_dashboard_data', 'new_order', 'change_password', 'check_password', 'edit_point', 'update_point', 'driverlist', 'invoice', 'view_map');
 
-        if ($admin->role != 'admin' && !in_array($method, $shared) && $this->permission() != 'access') {
+        // Staff accounts and roles: only for the role "admin", whatever pages another role has.
+        $admin_only = array('backened_user', 'add_backend_user', 'insert_backend_user', 'edit_bakend_user', 'update_backend_user', 'delete_backend',
+            'role_management', 'add_role', 'insert_role', 'update_role', 'role_delete');
+
+        if ($admin->role != 'admin' && (in_array($method, $admin_only) || (!in_array($method, $shared) && $this->permission() != 'access'))) {
             redirect('admin/not_admin');
         }
     }
@@ -221,6 +226,7 @@ class Admin extends CI_Controller
         //     'class' => 'error'
         // ));
         $texts = array(1 => 'Deleted Successfully', 2 => 'The personal data was deleted. The rides and payments are kept under "Deleted user".');
+        $texts[3] = 'Not deleted: this customer has an open booking. It must be completed or cancelled in the app first.';
         $this->session->set_flashdata('message_name', isset($texts[$user]) ? $texts[$user] : 'Not deleted. Please try again.');
         redirect('admin/userlist');
         // print_r($res);
@@ -290,6 +296,12 @@ class Admin extends CI_Controller
         unset($data['new_password']);
         $password = (string) $this->input->post('password');
         $data['password'] = $password === '' ? null : password_hash($password, PASSWORD_DEFAULT);
+
+        $problem = $this->account_form->error('userdetails', $data);
+        if ($problem !== '') {
+            $this->session->set_flashdata('message_name1', $problem);
+            redirect('admin/adduser');
+        }
 
         $uploads_dir = './upload/customer_profiles';
 
@@ -652,7 +664,7 @@ class Admin extends CI_Controller
                     ],
                     "messages" => $messages
                 ]
-            ]);
+            ], JSON_HEX_TAG);
         } catch (Exception $e) {
             echo json_encode([
                 "status" => false,
@@ -788,7 +800,7 @@ class Admin extends CI_Controller
         //echo $data['value'];exit;
         $user = $this->home->delete_faq($data);
         // print_r($res);
-        redirect('admin/faq');
+        // The answer for the page is 1 or 0
     }
 
     public function updatefaq()
@@ -871,7 +883,7 @@ class Admin extends CI_Controller
         //echo $data['value'];exit;
         $user = $this->home->delete_reason($data);
         // print_r($res);
-        redirect('admin/cancel_reason');
+        // The answer for the page is 1 or 0
     }
 
     public function edit_reason($id = null)
@@ -963,6 +975,13 @@ class Admin extends CI_Controller
     {
         $data = $_POST;
         unset($data['Save']);
+
+        $id = (int) $this->input->post('id');
+        $problem = $this->account_form->error('userdetails', $data, $id);
+        if ($problem !== '') {
+            $this->session->set_flashdata('message_name1', $problem);
+            redirect('admin/edit_user?id2=' . $id);
+        }
 
         $uploads_dir = './upload/customer_profiles';
 
@@ -1543,6 +1562,20 @@ class Admin extends CI_Controller
             'updated_by' => $this->session->userdata('admin_id')
         ];
 
+        // The apps dial these numbers in an emergency
+        foreach (array('police_number' => 'police', 'ambulance_number' => 'ambulance', 'fire_number' => 'fire') as $field => $name) {
+            $data[$field] = is_string($data[$field]) ? preg_replace('/[\s-]+/', '', trim($data[$field], ' ')) : '';
+            if (!preg_match('/^\d{3,12}$/D', $data[$field]) || strpos((string) $this->input->post($field), '-') === 0) {
+                $this->output
+                    ->set_content_type('application/json')
+                    ->set_output(json_encode([
+                        'status' => 'error',
+                        'message' => 'Please enter a ' . $name . ' number of 3 to 12 digits.'
+                    ]));
+                return;
+            }
+        }
+
         if ($this->home->update_emergency_numbers($data)) {
             $this->output
                 ->set_content_type('application/json')
@@ -1748,6 +1781,13 @@ class Admin extends CI_Controller
         $data = $_POST;
         //echo $data['value'];exit;
         unset($data['Save']);
+
+        $problem = $this->account_form->error('driver_details', $data);
+        if ($problem !== '') {
+            $this->session->set_flashdata('message_name1', $problem);
+            redirect('admin/add_driver');
+        }
+
         //print_r($_FILES);
 
         if (!empty($_FILES["driving_license"]["tmp_name"])) {
@@ -2190,6 +2230,13 @@ class Admin extends CI_Controller
     public function update_driver()
     {
         $data = $_POST;
+        $id = (int) $this->input->post('id');
+        $problem = $this->account_form->error('driver_details', $data, $id);
+        if ($problem !== '') {
+            $this->session->set_flashdata('message_name1', $problem);
+            redirect('admin/edit_driver?iddriver=' . $id);
+        }
+
         // print_r($data);exit;
         // echo $data['value'];exit;
 
@@ -2348,6 +2395,12 @@ class Admin extends CI_Controller
         $data = $_POST;
         $id = $this->uri->segment(3);
         //print_r($data);die;
+        // Rides keep pointing to their vehicle; "Inactive" takes it out of use
+        $rides = $this->db->where('vehicle_id', (int) $id)->count_all_results('bookingdetails');
+        if ($rides > 0) {
+            $this->session->set_flashdata('message_name1', 'This vehicle is used by ' . $rides . ' booking' . ($rides == 1 ? '' : 's') . ', so it was not deleted. Set it to Inactive instead.');
+            redirect('admin/cab_model');
+        }
         $user = $this->db->delete('car_model', array('id' => $id));
 
         $this->session->set_flashdata('item', array(
@@ -2592,8 +2645,28 @@ class Admin extends CI_Controller
     }
 
     /**
+     * Open SOS alerts and support chats whose last message is not from the admin team. Only reads, never changes anything.
+     * null for roles which cannot open these two pages (page 49, the same condition as in the menu).
+     */
+    private function open_support_counts()
+    {
+        if ($this->session->userdata('role-admin') != 'admin' && !in_array('49', explode(',', (string) $this->session->userdata('permission')))) {
+            return array('open_sos' => null, 'unanswered_chats' => null);
+        }
+
+        // the same chats as in the list of Chat support with the filter "Unanswered"
+        $support = $this->config->item('support', 'admin_lists');
+        $chats = $this->db->query('SELECT COUNT(*) AS c FROM ' . $support['from'] . ' WHERE ' . $support['where'] . ' AND ' . $support['filters']['answer']['options']['open'][1])->row()->c;
+
+        return array(
+            'open_sos' => (int) $this->db->where('status', 'triggered')->count_all_results('sos_alerts'),
+            'unanswered_chats' => (int) $chats,
+        );
+    }
+
+    /**
      * The figures of the dashboard. The filters (booking date and city) change everything about bookings and money;
-     * the number of accounts, the online drivers and "today" are always the current ones.
+     * the number of accounts, the online drivers, the open SOS alerts and chats and "today" are always the current ones.
      */
     private function build_dashboard_payload()
     {
@@ -2698,7 +2771,7 @@ class Admin extends CI_Controller
             'earnings_chart' => $earnings_chart,
             'booking_types' => $booking_types,
             'live_drivers' => $live_drivers,
-        );
+        ) + $this->open_support_counts();
     }
 
     public function get_dashboard_data()
@@ -2862,7 +2935,7 @@ class Admin extends CI_Controller
             $returnData = array('isSuccess' => false);
         }
 
-        echo json_encode($returnData);
+        echo json_encode($returnData, JSON_HEX_TAG);
     }
 
     public function permission()
@@ -4382,6 +4455,16 @@ class Admin extends CI_Controller
         }
     }
 
+    // The first customers and drivers whose name or phone number fits, for "Specific Users". Those without a name come last.
+    private function find_people($text)
+    {
+        $like = '%' . str_replace(array('\\', '%', '_'), array('\\\\', '\\%', '\\_'), mb_substr($text, 0, 100)) . '%';
+        return array(
+            'passenger' => $this->db->query("SELECT id, username AS name, mobile AS phone FROM userdetails WHERE username LIKE ? OR mobile LIKE ? ORDER BY IFNULL(username, '') = '', username, id LIMIT 20", array($like, $like))->result_array(),
+            'driver' => $this->db->query("SELECT id, user_name AS name, phone FROM driver_details WHERE user_name LIKE ? OR phone LIKE ? ORDER BY IFNULL(user_name, '') = '', user_name, id LIMIT 20", array($like, $like))->result_array(),
+        );
+    }
+
     public function notification()
     {
 
@@ -4390,7 +4473,10 @@ class Admin extends CI_Controller
 
             if (($this->session->userdata('role-admin') == 'admin')) {
 
-                //$template['car_details'] = $this->home->get_incetive_list();
+                if (is_string($this->input->get('people'))) {
+                    header('Content-Type: application/json');
+                    exit(json_encode($this->find_people(trim($this->input->get('people')))));
+                }
 
                 $this->load->view('notification', array('list' => $this->admin_list->run('notifications')));
             } else {
@@ -4457,6 +4543,11 @@ class Admin extends CI_Controller
     {
         if ($_POST) {
             $data = $this->input->post();
+        }
+
+        if (!is_string($this->input->post('per_hour_charges')) || !preg_match('/^\d{1,6}$/D', trim($this->input->post('per_hour_charges')))) {
+            $this->session->set_flashdata('message_name1', 'Please enter the price per hour as a whole number of 0 or more.');
+            redirect(base_url() . 'admin/cab_model');
         }
 
         if (!empty($_FILES["car_image"]["tmp_name"])) {
@@ -4731,6 +4822,10 @@ class Admin extends CI_Controller
 
         $data = $this->input->post();
         $send_to = $data['send_to'];
+        if ($send_to === 'specific' && empty($data['specific_users'])) {
+            $this->session->set_flashdata('item', array('message' => 'Not sent: please select at least one user.', 'class' => 'danger'));
+            redirect('admin/notification');
+        }
         $title = $data['title'];
         $message = $data['message'];
 
@@ -5119,6 +5214,11 @@ class Admin extends CI_Controller
         if ($this->input->post()) {
 
             $id = $this->input->post('id');
+
+            if (!is_string($this->input->post('per_hour_charges')) || !preg_match('/^\d{1,6}$/D', trim($this->input->post('per_hour_charges')))) {
+                $this->session->set_flashdata('message_name1', 'Please enter the price per hour as a whole number of 0 or more.');
+                redirect(base_url() . 'admin/cab_model');
+            }
 
             $existing_car = $this->db->get_where('car_model', ['id' => $id])->row();
 
@@ -5767,7 +5867,7 @@ class Admin extends CI_Controller
             $returnData = array('isSuccess' => false);
         }
 
-        echo json_encode($returnData);
+        echo json_encode($returnData, JSON_HEX_TAG);
     }
 
     public function updateStatus1()
@@ -5845,7 +5945,7 @@ class Admin extends CI_Controller
             $returnData = array('isSuccess' => false);
         }
 
-        echo json_encode($returnData);
+        echo json_encode($returnData, JSON_HEX_TAG);
     }
 
     // public function updateStatus2()
@@ -5995,7 +6095,7 @@ class Admin extends CI_Controller
         }
 
         $returnData = ['isSuccess' => true];
-        echo json_encode($returnData);
+        echo json_encode($returnData, JSON_HEX_TAG);
     }
 
 
@@ -6042,7 +6142,7 @@ class Admin extends CI_Controller
             $returnData = array('isSuccess' => false);
         }
 
-        echo json_encode($returnData);
+        echo json_encode($returnData, JSON_HEX_TAG);
     }
 
     public function updateStatus12()
@@ -6087,7 +6187,7 @@ class Admin extends CI_Controller
             $returnData = array('isSuccess' => false);
         }
 
-        echo json_encode($returnData);
+        echo json_encode($returnData, JSON_HEX_TAG);
     }
 
     public function getCategory($level1)
@@ -6098,7 +6198,7 @@ class Admin extends CI_Controller
         $result = $this->db->query('SELECT * FROM `car_model` WHERE car_type_id = ?', array($category_id))->result_array();
         //print_r($this->db->last_query());die;
 
-        echo json_encode($result);
+        echo json_encode($result, JSON_HEX_TAG);
     }
 
     /**
@@ -7000,7 +7100,7 @@ class Admin extends CI_Controller
     {
         $vehicle_type = $this->input->get('vehicle_type');
         $lists = $this->home->getDrivers(['driver_details.car_type' => $vehicle_type, 'wallet_transaction.incentive_bounus_status' => '1']);
-        echo json_encode($lists);
+        echo json_encode($lists, JSON_HEX_TAG);
     }
 
     public function rental_booking()
@@ -7320,7 +7420,7 @@ class Admin extends CI_Controller
             $d = $d = $this->session->flashdata('item');
             redirect('admin/payment_request');
         }
-        echo json_encode($response);
+        echo json_encode($response, JSON_HEX_TAG);
         exit();
     }
 
@@ -7375,7 +7475,7 @@ class Admin extends CI_Controller
             $d = $d = $this->session->flashdata('item');
             redirect('admin/payment_request');
         }
-        echo json_encode($response);
+        echo json_encode($response, JSON_HEX_TAG);
         exit();
     }
 
@@ -8070,7 +8170,7 @@ class Admin extends CI_Controller
         ];
         // Same rules as when the driver accepts in the app (api/application/models/Ride_rules_model.php)
         $this->db->trans_begin();
-        $problem = $this->driver_cannot_take_ride($driver_id);
+        $problem = $this->driver_cannot_take_ride($driver_id, $booking_id);
         if ($problem === '') {
             $this->db->where('id', $booking_id)->where_in('accept_reject', [0, 5])
                 ->where_not_in('status', ['Cancelled', 'complete'])->update('bookingdetails', $data);
@@ -8091,9 +8191,9 @@ class Admin extends CI_Controller
     }
 
     // Returns why the driver cannot be given a ride, or '' when they can. Call inside a transaction.
-    private function driver_cannot_take_ride($driver_id)
+    private function driver_cannot_take_ride($driver_id, $booking_id)
     {
-        $driver = $this->db->query("SELECT is_active, is_block, reject, profile_status FROM driver_details WHERE id = ? FOR UPDATE", [(int) $driver_id])->row_array();
+        $driver = $this->db->query("SELECT is_active, is_block, reject, profile_status, is_verified, driving_expire FROM driver_details WHERE id = ? FOR UPDATE", [(int) $driver_id])->row_array();
         if (empty($driver)) {
             return 'Driver not found.';
         }
@@ -8101,6 +8201,17 @@ class Admin extends CI_Controller
         $rejected = $driver['profile_status'] == 2 || ($driver['reject'] == 1 && $driver['profile_status'] != 1);
         if ($driver['is_active'] != 1 || $driver['is_block'] == 1 || $rejected) {
             return 'This driver is inactive, blocked or rejected.';
+        }
+        if ($driver['driving_expire'] > '1900-01-01' && $driver['driving_expire'] < date('Y-m-d')) {
+            return 'The driving licence of this driver has expired.';
+        }
+        // Ride_rules_model::LICENCE_TO_CHECK of the API
+        if ($driver['is_verified'] == 2) {
+            return 'This driver has renewed an expired driving licence. Please compare the date with the photo and set "Is Verified" to Yes first.';
+        }
+        $ride = $this->db->query("SELECT drop_date FROM bookingdetails WHERE id = ?", [(int) $booking_id])->row_array();
+        if ($driver['driving_expire'] > '1900-01-01' && $ride && $driver['driving_expire'] < (string) $ride['drop_date']) {
+            return 'The driving licence of this driver expires before the end of this ride.';
         }
         $active = $this->db->query("SELECT id FROM bookingdetails WHERE assigned_for = ? AND accept_reject IN (1, 6) AND status NOT IN ('Cancelled', 'complete') LIMIT 1", [(string) (int) $driver_id])->row_array();
         if (!empty($active)) {
@@ -8308,7 +8419,7 @@ class Admin extends CI_Controller
         } else {
             $response = ['status' => false];
         }
-        echo json_encode($response);
+        echo json_encode($response, JSON_HEX_TAG);
         exit;
     }
 
@@ -8478,6 +8589,9 @@ class Admin extends CI_Controller
         }
     }
 
+    // The same limit as for a top-up in the driver app
+    const MAX_RECHARGE = 50000;
+
     /**
      * Adds money to a driver wallet and writes its wallet entry, both or neither.
      * Returns an empty string, or the reason why nothing was added.
@@ -8486,6 +8600,9 @@ class Admin extends CI_Controller
     {
         if (!is_string($amount) || !preg_match('/^\d{1,7}(\.\d{1,2})?$/D', $amount) || (float) $amount <= 0) {
             return 'Invalid amount. Please enter more than 0, with at most two decimals.';
+        }
+        if ((float) $amount > self::MAX_RECHARGE) {
+            return 'One recharge can be up to Rs ' . number_format(self::MAX_RECHARGE) . '. No money was added.';
         }
         if (!is_string($driver_id) || !preg_match('/^[1-9]\d{0,9}$/D', $driver_id)) {
             return 'Driver not found. No money was added.';
@@ -8607,6 +8724,7 @@ class Admin extends CI_Controller
                 
                 $data['drivers'] = $this->db->query("SELECT id, user_name, phone, wallet_amount FROM driver_details ORDER BY CAST(wallet_amount AS DECIMAL(10,2)) ASC")->result();
                 // one number per opened page: the same form sent twice is credited once
+                $data['max_recharge'] = self::MAX_RECHARGE;
                 $data['recharge_token'] = bin2hex(random_bytes(16));
 
                 $this->load->view('driver_wallet_recharge', $data);

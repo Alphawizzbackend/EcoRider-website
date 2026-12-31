@@ -7,13 +7,12 @@
     <!-- ============================================================== -->
     <div class="row page-titles">
         <div class="col-md-5 align-self-center">
-            <h3 class="text-themecolor">Vehicle Type</h3>
+            <h3 class="text-themecolor">Vehicle types</h3>
         </div>
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                <li class="breadcrumb-item">Vehicle Management</li>
-                <li class="breadcrumb-item active">Vehicle Type List</li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                <li class="breadcrumb-item active">Vehicle types</li>
             </ol>
         </div>
         <div class="">
@@ -142,13 +141,13 @@
 <table id="vehicleList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
 <thead>
 <tr>
-<th>Model Id</th>
-<th>Vehicle Model Name</th>
-<th>Transmission Type</th>
-<th>Trip Type</th>
-<th>Car Image</th>
-<th>Status</th>
-<th>Action</th>
+<th class="ui-main ui-fix">Model Id</th>
+<th class="ui-main ui-fix">Vehicle Model Name</th>
+<th class="ui-main">Transmission Type</th>
+<th class="ui-main">Trip Type</th>
+<th class="ui-main">Car Image</th>
+<th class="ui-main">Status</th>
+<th class="ui-main ui-act">Action</th>
 </tr>
 </thead>
 <tbody>
@@ -159,9 +158,9 @@
 <td class="center"><?= Admin_list::e(ucfirst((string) $row1['transmission_type'])) ?></td>
 <td class="center"><?= Admin_list::e($row1['trip_type_name'] ?? '-') ?></td>
 <td class="center"><?php if (!empty($row1['car_image'])) { ?><img loading="lazy" src="<?= base_url('upload/customer_profiles') . '/' . Admin_list::e($row1['car_image']) ?>" alt="Car Image" style="max-height: 60px;"><?php } else { ?>No Image<?php } ?></td>
-<td class="center"><a class="btn <?= $row1['status'] == '1' ? 'btn-primary' : 'btn-danger' ?> waves-effect" href="javascript:void(0);" title="<?= $row1['status'] == '1' ? 'Active' : 'Deactive' ?>"
-    onclick="sweetalert('<?= (int) $row1['id'] ?>', '<?= (int) $row1['status'] ?>', '<?= base_url('admin/updateStatus12') ?>', 'car_model', 'status', '<?= $row1['status'] == '1' ? 'Deactivated' : 'Activated' ?>', 'id');"><?= $row1['status'] == '1' ? 'Active' : 'Deactive' ?></a></td>
-<td class="center"><a title="Update" href="<?= base_url() ?>admin/edit_model/<?= (int) $row1['id'] ?>"><i class="fa fa-pencil-square-o"></i></a></td>
+<td class="center"><a class="ui-status <?= $row1['status'] == '1' ? 'is-active' : 'is-inactive' ?> waves-effect" href="javascript:void(0);" title="<?= $row1['status'] == '1' ? 'Active' : 'Inactive' ?>, click to change"
+    onclick="sweetalert('<?= (int) $row1['id'] ?>', '<?= (int) $row1['status'] ?>', '<?= base_url('admin/updateStatus12') ?>', 'car_model', 'status', '<?= $row1['status'] == '1' ? 'Deactivated' : 'Activated' ?>', 'id');"><?= $row1['status'] == '1' ? 'Active' : 'Inactive' ?></a></td>
+<td class="center"><a class="btn btn-sm" title="Update" href="<?= base_url() ?>admin/edit_model/<?= (int) $row1['id'] ?>"><i class="fa-solid fa-pen"></i> Edit</a></td>
 </tr>
 <?php }
 if (!$list['rows']) { ?>
@@ -196,7 +195,7 @@ if (!$list['rows']) { ?>
 
 
     $(document).on('click', "#vehicleList .delete", function() {
-        var r = confirm("Are you sure want to delete the driver details ");
+        var r = confirm("Delete this vehicle? This cannot be undone.");
         if (r == true) {
             var th = $(this);
             var id = $(this).attr('title');

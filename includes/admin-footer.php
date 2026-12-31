@@ -2,6 +2,9 @@
 </div>
 </div>
 
+<?php if (!empty($admin_ui_screen)) { ?>
+<script src="<?php echo base_url(); ?>assets/js/admin-ui.js?v=<?php echo $admin_ui_version; ?>"></script>
+<?php } ?>
 <script src="<?php echo base_url(); ?>assets/plugins/jquery/jquery.min.js"></script>
 <!-- again after jQuery: the pages call .validate() in document.ready -->
 <script src="<?php echo base_url(); ?>assets/jquery.validate.min.js"></script>

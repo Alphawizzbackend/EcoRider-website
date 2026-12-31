@@ -2,12 +2,12 @@
 <div class="page-wrapper">
 	<div class="row page-titles">
 		<div class="col-md-5 align-self-center">
-			<h3 class="text-themecolor"><?= ucfirst($type) ?> Referral History</h3> 
+			<h3 class="text-themecolor"><?= ucfirst($type) === 'Driver' ? 'Driver' : 'Customer' ?> referrals</h3> 
 		</div>
 		<div class="col-md-7 align-self-center">
 			<ol class="breadcrumb">
-				<li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-				<li class="breadcrumb-item active"><?= ucfirst($type) ?> Referral History</li>
+				<li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+				<li class="breadcrumb-item active"><?= ucfirst($type) === 'Driver' ? 'Driver' : 'Customer' ?> referrals</li>
 			</ol>
 		</div>
 
@@ -117,16 +117,16 @@
 <table id="referralList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
 <thead>
 <tr>
-<th>ID</th>
-<th>Referrer Name</th>
+<th class="ui-main ui-fix">ID</th>
+<th class="ui-main">Referrer Name</th>
 <th>Referrer Mobile</th>
-<th>Friend Name</th>
+<th class="ui-main">Friend Name</th>
 <th>Friend Mobile</th>
+<th class="ui-main">Status</th>
+<th class="ui-main ui-num">Referrer Bonus</th>
+<th class="ui-main ui-num">Friend Bonus</th>
 <th>Ride ID</th>
-<th>Referrer Bonus</th>
-<th>Friend Bonus</th>
-<th>Status</th>
-<th>Date</th>
+<th class="ui-main">Date</th>
 </tr>
 </thead>
 <tbody>
@@ -137,10 +137,10 @@
 <td class="center"><?= Admin_list::e($row1['referrer_mobile'] ?? '-') ?></td>
 <td class="center"><?= Admin_list::e($row1['friend_name'] ?? 'Deleted (ID ' . $row1['friend_id'] . ')') ?></td>
 <td class="center"><?= Admin_list::e($row1['friend_mobile'] ?? '-') ?></td>
-<td class="center"><?= Admin_list::e($row1['ride_id'] ?? '-') ?></td>
+<td class="center"><?= Admin_list::status(ucfirst((string) $row1['status'])) ?></td>
 <td class="center"><?= Admin_list::e($row1['referral_bonus'] ?? '0') ?></td>
 <td class="center"><?= Admin_list::e($row1['friend_bonus'] ?? '0') ?></td>
-<td class="center"><?= Admin_list::e(ucfirst((string) $row1['status'])) ?></td>
+<td class="center"><?= Admin_list::e($row1['ride_id'] ?? '-') ?></td>
 <td><?= date('d-m-Y h:i A', strtotime($row1['created_at'])) ?></td>
 </tr>
 <?php }

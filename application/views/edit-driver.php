@@ -20,12 +20,12 @@
     <!-- ============================================================== -->
     <div class="row page-titles">
         <div class="col-md-5 align-self-center">
-            <h3 class="text-themecolor">Edit Driver Details</h3>
+            <h3 class="text-themecolor">Edit driver</h3>
         </div>
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                <li class="breadcrumb-item">Driver Management</li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/view_driver">Drivers</a></li>
                 <li class="breadcrumb-item active">Edit</li>
             </ol>
         </div>
@@ -60,7 +60,7 @@
 
                                     <div class="form-group">
                                         <label>Full Name</label>
-                                        <input id="user_name" name="user_name" type="text" class="form-control regcom " value="<?php echo $row->user_name; ?>" required maxlength="40">
+                                        <input id="user_name" name="user_name" type="text" class="form-control regcom " value="<?php echo Admin_list::e($row->user_name); ?>" required maxlength="40">
                                     </div>
                                 </div>
 
@@ -71,7 +71,7 @@
                                             <div class="input-group-append">
                                                 <span class="input-group-text"><i class="icon-phone"></i></span>
                                             </div>
-                                            <input type="text" class="form-control regcom samples" name="phone" maxlength="10" pattern="\d{10}" value="<?php echo $row->phone; ?>" onkeypress='return event.charCode >= 48 && event.charCode <= 57' title="Please enter exactly 10 digits" require />
+                                            <input type="text" class="form-control regcom samples" name="phone" maxlength="10" pattern="\d{10}" value="<?php echo Admin_list::e($row->phone); ?>" onkeypress='return event.charCode >= 48 && event.charCode <= 57' title="Please enter exactly 10 digits" require />
                                         </div>
                                         <label id="phone-error" class="error" for="phone"></label>
                                         <!-- /.input group -->
@@ -81,7 +81,7 @@
                                 <div class="col-md-4">
                                     <div class="form-group">
                                         <label>Email Address</label>
-                                        <input type="email" class="form-control " name="email" id="email" value="<?php echo $row->email; ?>" required maxlength="40">
+                                        <input type="email" class="form-control " name="email" id="email" value="<?php echo Admin_list::e($row->email); ?>" required maxlength="40">
                                     </div>
                                 </div>
 
@@ -103,7 +103,7 @@
                                     <div class="form-group">
                                         <label>Date of Birth</label>
                                         <div class="input-group">
-                                            <input type="date" class="form-control " value="<?php echo $row->dob; ?>" placeholder="mm/dd/yyyy" data-date="" data-date-format="DD/MM/YYYY" name="dob" id="datepicker" required onclick="test1(this);">
+                                            <input type="date" class="form-control " value="<?php echo Admin_list::e($row->dob); ?>" placeholder="mm/dd/yyyy" data-date="" data-date-format="DD/MM/YYYY" name="dob" id="datepicker" max="<?= date('Y-m-d', strtotime('-18 years')) ?>" required>
                                             <div class="input-group-append">
                                             </div>
                                         </div>
@@ -141,15 +141,15 @@
                                         <label>License Number</label>
                                         <span style="color: red;">*</span>
 
-                                        <input type="text" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);" class="form-control regcom" value="<?php echo $row->license_no; ?>" name="license_no" data-date="" minlength="16" maxlength="16" required min="1">
+                                        <input type="text" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20);" class="form-control regcom" value="<?php echo Admin_list::e($row->license_no); ?>" name="license_no" data-date="" minlength="8" maxlength="20" required>
                                     </div>
                                 </div>
                                 <div class="col-md-4">
                                     <div class="form-group">
                                         <label>License Expire</label>
                                         <span style="color: red;">*</span>
-                                        <input type="date" class="form-control regcom" value="<?php echo $row->driving_expire; ?>" name="driving_expire" id="datepicker"
-                                            min="<?= date('Y-m-d') ?>" required onclick="test1(this);">
+                                        <input type="date" class="form-control regcom" value="<?php echo Admin_list::e($row->driving_expire); ?>" name="driving_expire" id="datepicker"
+                                            min="<?= date('Y-m-d') ?>" required>
                                     </div>
                                 </div>
 
@@ -158,7 +158,7 @@
                                     <div class="form-group">
                                         <label>Driving Experience</label>
                                         <span style="color: red;">*</span>
-                                        <input type="text" class="form-control regcom" value="<?php echo $row->driving_exp; ?>" name="driving_exp" value="" required maxlength="2" pattern="\d{1,2}" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 2);" title="Please enter 1 or 2 digits">
+                                        <input type="text" class="form-control regcom" value="<?php echo Admin_list::e($row->driving_exp); ?>" name="driving_exp" value="" required maxlength="2" pattern="\d{1,2}" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 2);" title="Please enter 1 or 2 digits">
                                     </div>
                                 </div>
 
@@ -194,91 +194,91 @@
                                     <div class="form-group">
                                         <label>Address</label>
                                         <span style="color: red;">*</span>
-                                        <input type="text" class="form-control regcom" value="<?php echo $row->address; ?>" name="address" data-date="" maxlength="140" required>
+                                        <input type="text" class="form-control regcom" value="<?php echo Admin_list::e($row->address); ?>" name="address" data-date="" maxlength="140" required>
                                     </div>
                                 </div>
                                 <div class="col-md-4">
                                     <div class="form-group">
                                         <label>Region</label>
                                         <span style="color: red;">*</span>
-                                        <input type="text" class="form-control regcom" value="<?php echo $row->region; ?>" name="region" data-date="" maxlength="30" required>
+                                        <input type="text" class="form-control regcom" value="<?php echo Admin_list::e($row->region); ?>" name="region" data-date="" maxlength="30" required>
                                     </div>
                                 </div>
                                 <div class="col-md-4">
                                     <div class="form-group">
                                         <label>State</label>
                                         <span style="color: red;">*</span>
-                                        <input type="text" class="form-control regcom" value="<?php echo $row->state; ?>" name="state" data-date="" maxlength="30" required>
+                                        <input type="text" class="form-control regcom" value="<?php echo Admin_list::e($row->state); ?>" name="state" data-date="" maxlength="30" required>
                                     </div>
                                 </div>
                                 <div class="col-md-4">
                                     <div class="form-group">
                                         <label>City</label>
                                         <span style="color: red;">*</span>
-                                        <input type="text" class="form-control regcom" value="<?php echo $row->city; ?>" name="city" data-date="" maxlength="30" required>
+                                        <input type="text" class="form-control regcom" value="<?php echo Admin_list::e($row->city); ?>" name="city" data-date="" maxlength="30" required>
                                     </div>
                                 </div>
                                 <div class="col-md-4">
                                     <div class="form-group">
                                         <label>Pincode</label>
                                         <span style="color: red;">*</span>
-                                        <input type="text" class="form-control regcom" value="<?php echo $row->pin_code; ?>" name="pin_code" data-date="" maxlength="6" pattern="\d{6}" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 6);" title="Please enter exactly 6 digits" required>
+                                        <input type="text" class="form-control regcom" value="<?php echo Admin_list::e($row->pin_code); ?>" name="pin_code" data-date="" maxlength="6" pattern="\d{6}" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 6);" title="Please enter exactly 6 digits" required>
                                     </div>
                                 </div>
                                 <div class="col-md-4">
                                     <div class="form-group">
                                         <label>Emergency Contact 1</label>
-                                        <input type="text" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);" class="form-control regcom" value="<?php echo $row->emergency_contact1; ?>" name="emergency_contact1" data-date="" maxlength="40">
+                                        <input type="text" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);" class="form-control regcom" value="<?php echo Admin_list::e($row->emergency_contact1); ?>" name="emergency_contact1" data-date="" maxlength="40">
                                     </div>
                                 </div>
                                 <div class="col-md-4">
                                     <div class="form-group">
                                         <label>Emergency Contact 2</label>
-                                        <input type="text" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);" class="form-control regcom" value="<?php echo $row->emergency_contact2; ?>" name="emergency_contact2" data-date="" maxlength="40" >
+                                        <input type="text" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);" class="form-control regcom" value="<?php echo Admin_list::e($row->emergency_contact2); ?>" name="emergency_contact2" data-date="" maxlength="40" >
                                     </div>
                                 </div>
                                 <div class="col-md-4">
                                     <div class="form-group">
                                         <label>Emergency Contact Email 1</label>
-                                        <input type="email"  class="form-control regcom" value="<?php echo $row->emergency_contact1_email; ?>" name="emergency_contact1_email" data-date="" maxlength="40" >
+                                        <input type="email"  class="form-control regcom" value="<?php echo Admin_list::e($row->emergency_contact1_email); ?>" name="emergency_contact1_email" data-date="" maxlength="40" >
                                     </div>
                                 </div>
 
                                 <div class="col-md-4">
                                     <div class="form-group">
                                         <label>Emergency Contact Email 2</label>
-                                        <input type="email" class="form-control regcom" value="<?php echo $row->emergency_contact2_email; ?>" name="emergency_contact2_email" data-date="" maxlength="40" >
+                                        <input type="email" class="form-control regcom" value="<?php echo Admin_list::e($row->emergency_contact2_email); ?>" name="emergency_contact2_email" data-date="" maxlength="40" >
                                     </div>
                                 </div>
 
                                 <div class="col-md-4">
                                     <div class="form-group">
                                         <label>Bank Name </label>
-                                        <input class="form-control regcom" name="bank_name" id="bank_name" value="<?php echo $row->bank_name; ?>" required>
-                                        <input class="form-control regcom" name="id" id="id" value="<?php echo $row->id; ?>" type="hidden">
+                                        <input class="form-control regcom" name="bank_name" id="bank_name" value="<?php echo Admin_list::e($row->bank_name); ?>" required>
+                                        <input class="form-control regcom" name="id" id="id" value="<?php echo Admin_list::e($row->id); ?>" type="hidden">
                                         <input type="hidden" class="form-control regcom" name="profile_status" value="1" id="profile_status" required>
                                     </div>
                                 </div>
                                 <div class="col-md-4">
                                     <div class="form-group">
                                         <label>Account Number</label>
-                                        <input class="form-control regcom" name="account_number" id="account_number" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 18);" value="<?php echo $row->account_number; ?>" required>
-                                        <input class="form-control regcom" name="id" id="id" value="<?php echo $row->id; ?>" type="hidden">
+                                        <input class="form-control regcom" name="account_number" id="account_number" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 18);" value="<?php echo Admin_list::e($row->account_number); ?>" required>
+                                        <input class="form-control regcom" name="id" id="id" value="<?php echo Admin_list::e($row->id); ?>" type="hidden">
                                         <input type="hidden" class="form-control regcom" name="profile_status" value="1" id="profile_status" required>
                                     </div>
                                 </div>
                                 <div class="col-md-4">
                                     <div class="form-group">
                                         <label>IFSC Code</label>
-                                        <input class="form-control regcom" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11);" name="ifsc_code" id="carno" value="<?php echo $row->ifsc_code; ?>" required>
-                                        <input class="form-control regcom" name="id" id="id" value="<?php echo $row->id; ?>" type="hidden">
+                                        <input class="form-control regcom" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11);" name="ifsc_code" id="carno" value="<?php echo Admin_list::e($row->ifsc_code); ?>" required>
+                                        <input class="form-control regcom" name="id" id="id" value="<?php echo Admin_list::e($row->id); ?>" type="hidden">
                                         <input type="hidden" class="form-control regcom" name="profile_status" value="1" id="profile_status" required>
                                     </div>
                                 </div>
                                 <div class="col-md-4">
                                     <div class="form-group">
                                         <label>Upi id</label>
-                                        <input class="form-control regcom" name="upi_id" id="upi_id" value="<?php echo $row->upi_id; ?>">
+                                        <input class="form-control regcom" name="upi_id" id="upi_id" value="<?php echo Admin_list::e($row->upi_id); ?>">
 
                                     </div>
                                 </div>
@@ -289,7 +289,11 @@
                                         <label>Is Verified</label>
                                         <select id="is_verified" class="form-control select2" style="width: 100%;" name="is_verified" required>
                                             <option value="1" <?php if ($row->is_verified == 1) echo "selected"; ?>>Yes</option>
-                                            <option value="0" <?php if ($row->is_verified == 0) echo "selected"; ?>>No</option>
+                                            <?php if ($row->is_verified == 2) { // the driver renewed an expired licence and gets no rides until this is Yes ?>
+                                                <option value="2" selected>No, new licence to check</option>
+                                            <?php } else { ?>
+                                                <option value="0" <?php if ($row->is_verified == 0) echo "selected"; ?>>No</option>
+                                            <?php } ?>
                                         </select>
                                     </div>
                                 </div>
@@ -307,14 +311,14 @@
                                 <div class="col-md-4">
                                     <div class="form-group ">
                                         <label>Upload Aadhar Card Front</label>
-                                        <input type="file" id="aadhar_card" class="form-control regcom" name="aadhar_card_f" id="carno" value="<?php echo $row->aadhar_card_f; ?>">
+                                        <input type="file" id="aadhar_card" class="form-control regcom" name="aadhar_card_f" id="carno" value="<?php echo Admin_list::e($row->aadhar_card_f); ?>">
 
                                         <?php
                                         $logo = $row->aadhar_card_f;
                                         if ($logo) {
                                         ?>
                                             <div class="pancard_img">
-                                                <img data-enlargable class="" src="<?php echo base_url(); ?>/upload/customer_profiles/<?php echo $row->aadhar_card_f; ?>">
+                                                <img data-enlargable class="" src="<?php echo base_url(); ?>/upload/customer_profiles/<?php echo Admin_list::e($row->aadhar_card_f); ?>">
                                             </div>
                                         <?php
                                         }
@@ -327,14 +331,14 @@
 
                                     <div class="form-group ">
                                         <label>Upload Addhar Card Back</label>
-                                        <input type="file" id="vehicle_image" class="form-control regcom" name="aadhar_card_b" value="<?php echo $row->aadhar_card_b; ?>">
+                                        <input type="file" id="vehicle_image" class="form-control regcom" name="aadhar_card_b" value="<?php echo Admin_list::e($row->aadhar_card_b); ?>">
 
                                         <?php
                                         $logo = $row->aadhar_card_b;
                                         if ($logo) {
                                         ?>
                                             <div class="pancard_img">
-                                                <img data-enlargable class="" src="<?php echo base_url(); ?>/upload/customer_profiles/<?php echo $row->aadhar_card_b; ?>">
+                                                <img data-enlargable class="" src="<?php echo base_url(); ?>/upload/customer_profiles/<?php echo Admin_list::e($row->aadhar_card_b); ?>">
                                             </div>
                                         <?php
                                         }
@@ -344,29 +348,29 @@
                                 <div class="col-md-4">
                                     <div class="form-group">
                                         <label>Upload Driving License (Front)</label>
-                                        <input type="file" id="driving_license" class="form-control regcom" name="driving_license" value="<?php echo $row->driving_licence_photo; ?>">
+                                        <input type="file" id="driving_license" class="form-control regcom" name="driving_license" value="<?php echo Admin_list::e($row->driving_licence_photo); ?>">
                                         <?php
                                         $logo = $row->driving_licence_photo;
                                         if ($logo) {
                                         ?>
                                             <div class="pancard_img">
-                                                <img data-enlargable class="" src="<?php echo base_url(); ?>/upload/customer_profiles/<?php echo $row->driving_licence_photo; ?>">
+                                                <img data-enlargable class="" src="<?php echo base_url(); ?>/upload/customer_profiles/<?php echo Admin_list::e($row->driving_licence_photo); ?>">
                                             </div>
                                         <?php
                                         }
                                         ?>
                                     </div>
                                 </div>
-                                <div class="col-md-4 d-none">
+                                <div class="col-md-4">
                                     <div class="form-group">
                                         <label>Upload Driving License (Back) </label>
-                                        <input type="file" id="driving_licence_photo_back" class="form-control regcom" name="driving_licence_photo_back" value="<?php echo $row->driving_licence_photo_back; ?>">
+                                        <input type="file" id="driving_licence_photo_back" class="form-control regcom" name="driving_licence_photo_back" value="<?php echo Admin_list::e($row->driving_licence_photo_back); ?>">
                                         <?php
                                         $driving_licence_photo_back = $row->driving_licence_photo_back;
                                         if ($driving_licence_photo_back) {
                                         ?>
                                             <div class="pancard_img">
-                                                <img data-enlargable class="" src="<?php echo base_url(); ?>/upload/customer_profiles/<?php echo $row->driving_licence_photo_back; ?>">
+                                                <img data-enlargable class="" src="<?php echo base_url(); ?>/upload/customer_profiles/<?php echo Admin_list::e($row->driving_licence_photo_back); ?>">
                                             </div>
                                         <?php
                                         }
@@ -385,7 +389,7 @@
                                         if ($logo) {
                                         ?>
                                             <div class="pancard_img">
-                                                <img data-enlargable class="" src="<?php echo base_url(); ?>/upload/customer_profiles/<?php echo $row->user_image; ?>">
+                                                <img data-enlargable class="" src="<?php echo base_url(); ?>/upload/customer_profiles/<?php echo Admin_list::e($row->user_image); ?>">
                                             </div>
                                         <?php
                                         }
@@ -405,7 +409,7 @@
                                         if ($police_verification_document) {
                                         ?>
                                             <div class="pancard_img">
-                                                <img data-enlargable class="" src="<?php echo base_url(); ?>/upload/customer_profiles/<?php echo $row->police_verification_document; ?>">
+                                                <img data-enlargable class="" src="<?php echo base_url(); ?>/upload/customer_profiles/<?php echo Admin_list::e($row->police_verification_document); ?>">
                                             </div>
                                         <?php
                                         }
@@ -627,5 +631,22 @@
             var maxDate = year + '/' + month + '/' + day;
             $('#datepicker').attr('max', maxDate);
         }
+    </script>
+    <script type="text/javascript">
+        // Old drivers have data that does not fit today's rules, such as an expired licence date. The office must be able to
+        // save the rest without making up new data: only changed fields are checked here, the same as on the server.
+        (function() {
+            var form = document.querySelector('form[action$="admin/update_driver"]');
+            form.noValidate = true;
+            form.addEventListener('submit', function(event) {
+                var wrong = Array.prototype.filter.call(form.elements, function(field) {
+                    return field.willValidate && field.value !== field.defaultValue && !field.checkValidity();
+                })[0];
+                if (wrong) {
+                    event.preventDefault();
+                    wrong.reportValidity();
+                }
+            });
+        })();
     </script>
     <?php include "includes/admin-footer.php";  ?>

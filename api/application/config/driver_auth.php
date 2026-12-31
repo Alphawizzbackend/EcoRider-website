@@ -48,11 +48,18 @@ $config['driver_otp_per_hour'] = 5;          // codes for one number or email
 $config['driver_otp_wrong_per_hour'] = 15;   // wrong entries for one number or email, over all codes
 $config['driver_login_wrong'] = 5;           // wrong passwords for one email ...
 $config['driver_login_window'] = 900;        // ... within this many seconds
+$config['ride_otp_wrong'] = 5;               // wrong start or end OTPs for one ride ...
+$config['ride_otp_window'] = 900;            // ... within this many seconds
+$config['ride_otp_driver_per_hour'] = 15;    // wrong ride OTPs of one driver, over all rides
 // Many phones share one address on a mobile network, so these are high.
 $config['driver_ip_codes_per_hour'] = 60;
 $config['driver_ip_wrong'] = 100;            // wrong passwords or codes within driver_login_window
 $config['driver_session_idle_days'] = 30;
 $config['driver_session_max_days'] = 90;
+
+// Plans for drivers are not part of the first release: nothing is shown and nothing can be bought.
+// true switches them on later. That also needs the tables for plans, the Razorpay keys and the plan page in the app.
+$config['driver_plans'] = false;
 
 /*
  * Endpoints of the driver app. Everything is lower case, with the HTTP method.
@@ -94,6 +101,7 @@ $config['driver_endpoints'] = [
         'delete_driver_post' => ['user_id'],
         'home_address_post' => ['user_id'],
         'wallet_post' => ['user_id'],
+        'create_plan_order_post' => ['user_id'],
         'plan_purchase_post' => ['user_id', 'set' => ['user_type' => 'driver']],
         'my_current_plan_post' => ['user_id', 'set' => ['user_type' => 'driver']],
         'get_subscriptionplans_post' => [],

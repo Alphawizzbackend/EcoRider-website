@@ -73,12 +73,13 @@
 <div class="page-wrapper">
     <div class="row page-titles">
         <div class="col-md-5 align-self-center">
-            <h3 class="text-themecolor">Invoice</h3>
+            <h3 class="text-themecolor">Ride details</h3>
         </div>
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="#">Assigned Driver</a></li>
-                <li class="breadcrumb-item active">Invoice</li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/pointview">Rides</a></li>
+                <li class="breadcrumb-item active">Details</li>
             </ol>
         </div>
     </div>
@@ -86,21 +87,21 @@
 
 
     <div class="container-fluid">
-        <div class="row" style="padding-top: 12px;padding-bottom: 12px;background-color: #f2362378;margin: 0px !important;">
+        <div class="row ride-head">
             <div class="col-md-4">
-                <img height="75px" alt="<?php echo $company_data[0]['title']; ?>" src='<?php echo base_url($company_data[0]['logo']) ?>'>
+                <img height="75px" alt="<?php echo Admin_list::e($company_data[0]['title']); ?>" src='<?php echo Admin_list::e(base_url($company_data[0]['logo'])) ?>'>
             </div>
             <!-- <div class="col-md-4">
-                <h4 class="semi-bold cname" style="color:white"><?php echo $company_data[0]['title']; ?></h4> 	
+                <h4 class="semi-bold cname" style="color:white"><?php echo Admin_list::e($company_data[0]['title']); ?></h4> 	
             </div> -->
             <div class="col-md-8 text-right">
-                <p style="color:white;font-size:14px;margin-bottom:0px;">Booking ID: #<?php echo $bookingdetails['book_id']; ?></p>
-                <p style="color:white;font-size:14px;margin-bottom:0px;">Date: <?php echo date('d-m-Y', strtotime($bookingdetails['created_date'])); ?></p>
+                <p>Booking ID: #<?php echo Admin_list::e($bookingdetails['book_id']); ?></p>
+                <p>Date: <?php echo date('d-m-Y', strtotime($bookingdetails['created_date'])); ?></p>
             </div>
         </div>
 
-        <div style="border: 1px solid #bbb5b5;background: #fff;">
-            <div class="row" style="margin: 0px !important;padding-top: 10px;">
+        <div class="ride-box">
+            <div class="row">
 
                 <?php if ($this->session->flashdata('assign_error')): ?>
                     <div class="col-md-12">
@@ -115,15 +116,15 @@
                         <tbody>
                             <tr>
                                 <td>Name</td>
-                                <td><?php echo $bookingdetails['cust_username']; ?></td>
+                                <td><?php echo Admin_list::e($bookingdetails['cust_username']); ?></td>
                             </tr>
                             <tr>
                                 <td>Mobile No.</td>
-                                <td><?php echo $bookingdetails['user_mob']; ?></td>
+                                <td><?php echo Admin_list::e($bookingdetails['user_mob']); ?></td>
                             </tr>
                             <tr>
                                 <td>Email ID</td>
-                                <td><?php echo $bookingdetails['user_mail']; ?></td>
+                                <td><?php echo Admin_list::e($bookingdetails['user_mail']); ?></td>
                             </tr>
                         </tbody>
                     </table>
@@ -136,15 +137,15 @@
                         <tbody>
                             <tr>
                                 <td>Name</td>
-                                <td><?php echo !empty($bookingdetails['driver_name']) ? $bookingdetails['driver_name'] : 'Not Assigned'; ?><?php if (!empty($bookingdetails['driver_name']) && $bookingdetails['driver_verified'] != 1): ?> <span class="label label-warning">Unverified</span><?php endif; ?></td>
+                                <td><?php echo !empty($bookingdetails['driver_name']) ? Admin_list::e($bookingdetails['driver_name']) : 'Not Assigned'; ?><?php if (!empty($bookingdetails['driver_name']) && $bookingdetails['driver_verified'] != 1): ?> <span class="label label-warning">Unverified</span><?php endif; ?></td>
                             </tr>
                             <tr>
                                 <td>Mobile No.</td>
-                                <td><?php echo !empty($bookingdetails['driver_mob']) ? $bookingdetails['driver_mob'] : 'N/A'; ?></td>
+                                <td><?php echo !empty($bookingdetails['driver_mob']) ? Admin_list::e($bookingdetails['driver_mob']) : 'N/A'; ?></td>
                             </tr>
                             <tr>
                                 <td>Email ID</td>
-                                <td><?php echo !empty($bookingdetails['driver_email']) ? $bookingdetails['driver_email'] : 'N/A'; ?></td>
+                                <td><?php echo !empty($bookingdetails['driver_email']) ? Admin_list::e($bookingdetails['driver_email']) : 'N/A'; ?></td>
                             </tr>
                         </tbody>
                     </table>
@@ -157,15 +158,15 @@
                         <tbody>
                             <tr>
                                 <td>Payment Mode</td>
-                                <td><?php echo $bookingdetails['payment_media']; ?></td>
+                                <td><?php echo Admin_list::e($bookingdetails['payment_media']); ?></td>
                             </tr>
                             <tr>
                                 <td>Booking Status</td>
-                                <td><?php echo $bookingdetails['status']; ?></td>
+                                <td><?php echo Admin_list::e($bookingdetails['status']); ?></td>
                             </tr>
                             <tr>
                                 <td>Ride OTP</td>
-                                <td><?php echo $bookingdetails['start_otp']; ?></td>
+                                <td><?php echo Admin_list::e($bookingdetails['start_otp']); ?></td>
                             </tr>
 
                             <tr>
@@ -185,19 +186,19 @@
 
                             <tr>
                                 <td>Pickup Address</td>
-                                <td><?php echo $bookingdetails['pickup_address']; ?></td>
+                                <td><?php echo Admin_list::e($bookingdetails['pickup_address']); ?></td>
                             </tr>
                             <tr>
                                 <td>Drop Address</td>
-                                <td><?php echo $bookingdetails['drop_address']; ?></td>
+                                <td><?php echo Admin_list::e($bookingdetails['drop_address']); ?></td>
                             </tr>
                             <tr>
                                 <td>Duration</td>
-                                <td><?php echo $bookingdetails['duration']; ?></td>
+                                <td><?php echo Admin_list::e($bookingdetails['duration']); ?></td>
                             </tr>
                             <tr>
                                 <td>City</td>
-                                <td><?php echo $bookingdetails['city_name']; ?></td>
+                                <td><?php echo Admin_list::e($bookingdetails['city_name']); ?></td>
                             </tr>
 
                             <?php if (!empty($bookingdetails['is_outstation']) && $bookingdetails['is_outstation'] == 1): ?>
@@ -221,7 +222,7 @@
 
                             <!-- <tr>
                                 <td>Booking OTP</td>
-                                <td><?php echo $bookingdetails['booking_otp']; ?></td>
+                                <td><?php echo Admin_list::e($bookingdetails['booking_otp']); ?></td>
                             </tr> -->
                         </tbody>
                     </table>
@@ -237,11 +238,11 @@
                                 <td>Rs. <?php echo number_format($bookingdetails['base_fare'], 2); ?></td>
                             </tr>
                             <tr>
-                                <td>Night Charge (<?php echo $bookingdetails['night_hours']; ?> hours)</td>
+                                <td>Night Charge (<?php echo Admin_list::e($bookingdetails['night_hours']); ?> hours)</td>
                                 <td>Rs. <?php echo number_format($bookingdetails['night_charge'], 2); ?></td>
                             </tr>
                             <tr>
-                                <td>Day Charge (<?php echo $bookingdetails['day_hours']; ?> hours)</td>
+                                <td>Day Charge (<?php echo Admin_list::e($bookingdetails['day_hours']); ?> hours)</td>
                                 <td>Rs. <?php echo number_format($bookingdetails['day_amount'], 2); ?></td>
                             </tr>
 
@@ -250,7 +251,7 @@
 
 
                                 <tr>
-                                    <td>Admin Commission (<?php echo $bookingdetails['admin_percentage']; ?>%)</td>
+                                    <td>Admin Commission (<?php echo Admin_list::e($bookingdetails['admin_percentage']); ?>%)</td>
                                     <?php 
                                     $admin_commission_amount = ($bookingdetails['base_fare'] * $bookingdetails['admin_percentage']) / 100;
                                     ?>
@@ -274,7 +275,7 @@
                             <?php endif; ?>
 
                             <tr>
-                                <td>GST (<?php echo $bookingdetails['gst_charge']; ?>%)</td>
+                                <td>GST (<?php echo Admin_list::e($bookingdetails['gst_charge']); ?>%)</td>
                                 <?php 
                                 $gst_amount = ($admin_commission_amount * $bookingdetails['gst_charge']) / 100;
                                 
@@ -287,11 +288,17 @@
                             </tr> -->
                             <?php if ($bookingdetails['promo_discount'] > 0): ?>
                                 <tr>
-                                    <td>Promo Code Discount</td>
+                                    <td>Promo Code Discount<?php echo trim((string) $bookingdetails['promo_code']) !== '' ? ' (' . Admin_list::e($bookingdetails['promo_code']) . ')' : ''; ?></td>
                                     <td>- Rs. <?php echo number_format($bookingdetails['promo_discount'], 2); ?></td>
                                 </tr>
                             <?php endif; ?>
-                            <tr style="font-weight: bold; background-color: #f8f9fa;">
+                            <?php if ((float) $bookingdetails['extra_time_charge'] > 0): ?>
+                                <tr>
+                                    <td>Overtime (<?php echo (int) $bookingdetails['extra_time']; ?> minutes)</td>
+                                    <td>Rs. <?php echo number_format((float) $bookingdetails['extra_time_charge'], 2); ?></td>
+                                </tr>
+                            <?php endif; ?>
+                            <tr class="ride-total">
                                 <td>Total Amount</td>
                                 <td>Rs. <?php echo number_format($bookingdetails['amount'], 2); ?></td>
                             </tr>
@@ -312,7 +319,7 @@
                     <div class="col-md-12 b_dtl d-none mb-2">
                         <h1 class="title">Assign Driver</h1>
                         <form action="<?= base_url('admin/assign_driver') ?>" method="POST">
-                            <input type="hidden" value="<?= $bookingdetails['id'] ?>" name="booking_id">
+                            <input type="hidden" value="<?= Admin_list::e($bookingdetails['id']) ?>" name="booking_id">
                             <div class="row">
                                 <div class="col-md-4">
                                     <select name="driver_id" class="form-control" required>
@@ -320,7 +327,7 @@
                                         <?php
                                         $drivers = $this->db->where("is_active", 1)->get('driver_details')->result_array();
                                         foreach ($drivers as $driver) {
-                                            echo '<option value="' . $driver['id'] . '">' . $driver['user_name'] . ($driver['is_verified'] == 1 ? '' : ' (Unverified)') . '</option>';
+                                            echo '<option value="' . $driver['id'] . '">' . Admin_list::e($driver['user_name']) . ($driver['is_verified'] == 1 ? '' : ' (Unverified)') . '</option>';
                                         }
                                         ?>
                                     </select>
@@ -349,8 +356,8 @@
                                             if (!empty(trim($image))) {
                                                 $hasImages = true;
                                                 echo '<div class="ride-image-thumbnail">';
-                                                echo '<a href="' . base_url(trim($image)) . '" target="_blank" data-lightbox="ride-start" data-title="Ride Start Image ' . ($index + 1) . '">';
-                                                echo '<img src="' . base_url(trim($image)) . '" alt="Ride Start Image ' . ($index + 1) . '" />';
+                                                echo '<a href="' . Admin_list::e(base_url(trim($image))) . '" target="_blank" data-lightbox="ride-start" data-title="Ride Start Image ' . ($index + 1) . '">';
+                                                echo '<img src="' . Admin_list::e(base_url(trim($image))) . '" alt="Ride Start Image ' . ($index + 1) . '" />';
                                                 echo '</a>';
                                                 echo '</div>';
                                             }
@@ -377,8 +384,8 @@
                                             if (!empty(trim($image))) {
                                                 $hasImages = true;
                                                 echo '<div class="ride-image-thumbnail">';
-                                                echo '<a href="' . base_url(trim($image)) . '" target="_blank" data-lightbox="ride-complete" data-title="Ride Complete Image ' . ($index + 1) . '">';
-                                                echo '<img src="' . base_url(trim($image)) . '" alt="Ride Complete Image ' . ($index + 1) . '" />';
+                                                echo '<a href="' . Admin_list::e(base_url(trim($image))) . '" target="_blank" data-lightbox="ride-complete" data-title="Ride Complete Image ' . ($index + 1) . '">';
+                                                echo '<img src="' . Admin_list::e(base_url(trim($image))) . '" alt="Ride Complete Image ' . ($index + 1) . '" />';
                                                 echo '</a>';
                                                 echo '</div>';
                                             }

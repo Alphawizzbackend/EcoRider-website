@@ -7,13 +7,12 @@
    <!-- ============================================================== -->
    <div class="row page-titles">
       <div class="col-md-5 align-self-center">
-         <h3 class="text-themecolor">Trip Type</h3>
+         <h3 class="text-themecolor">Trip types</h3>
       </div>
       <div class="col-md-7 align-self-center">
          <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-            <li class="breadcrumb-item">Trip Type</li>
-            <li class="breadcrumb-item active">Trip Type List</li>
+            <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+            <li class="breadcrumb-item active">Trip types</li>
          </ol>
       </div>
       <div class="">
@@ -44,7 +43,8 @@
 
 
 
-         <?php if (isset($row)) { ?>
+         <?php $row = new stdClass; // the old menu file left a $row behind, so this hidden form was always part of the page
+         if (isset($row)) { ?>
             <div class="col-md-12 d-none">
                <div class="card">
                   <div class="panel-heading">
@@ -98,10 +98,10 @@
 <table id="tripTypeList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
 <thead>
 <tr>
-<th>ID</th>
-<th>Type</th>
-<th>Image</th>
-<th>Action</th>
+<th class="ui-main ui-fix">ID</th>
+<th class="ui-main">Type</th>
+<th class="ui-main">Image</th>
+<th class="ui-main ui-act">Action</th>
 </tr>
 </thead>
 <tbody>
@@ -110,7 +110,7 @@
 <td class="center"><?= Admin_list::e($row1['id']) ?></td>
 <td class="center"><?= Admin_list::e($row1['type']) ?></td>
 <td><?php if (!empty($row1['image'])) { ?><img src="<?= Admin_list::e(base_url($row1['image'])) ?>" style="max-height: 60px;" alt=""><?php } else { ?>No Image<?php } ?></td>
-<td><a title="Edit" href="<?= base_url('admin/edit_trip_type/' . (int) $row1['id']) ?>"><i class="fa fa-pencil-square-o"></i></a></td>
+<td><a class="btn btn-sm" title="Edit" href="<?= base_url('admin/edit_trip_type/' . (int) $row1['id']) ?>"><i class="fa-solid fa-pen"></i> Edit</a></td>
 </tr>
 <?php }
 if (!$list['rows']) { ?>

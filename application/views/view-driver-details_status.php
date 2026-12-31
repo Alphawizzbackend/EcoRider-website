@@ -19,13 +19,12 @@
 <div class="page-wrapper">
 			<div class="row page-titles">
                 <div class="col-md-5 align-self-center">
-                    <h3 class="text-themecolor">Driver Details </h3>
+                    <h3 class="text-themecolor">Rejected drivers</h3>
                 </div>
                 <div class="col-md-7 align-self-center">
                     <ol class="breadcrumb">
-                        <li class="breadcrumb-item"><a href="<?php echo base_url();?>admin/dashboard">Home</a></li>
-                        <li class="breadcrumb-item">Driver Management</li>
-                        <li class="breadcrumb-item active">View All</li>
+                        <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                        <li class="breadcrumb-item active">Rejected drivers</li>
                     </ol>
                 </div>
                 
@@ -49,38 +48,31 @@
 <table id="driverList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
 <thead>
 <tr>
-<th>ID</th>
-<th>Name</th>
-<th>Phone Number</th>
+<th class="ui-main ui-fix">ID</th>
+<th class="ui-main ui-fix">Name</th>
+<th class="ui-main">Phone Number</th>
+<th class="ui-main">City</th>
+<th class="ui-main ui-num">Wallet Balance</th>
 <th>Email Address</th>
 <th>Gender</th>
 <th>Date Of Birth</th>
-<th>City</th>
 <th>Referral Code</th>
-<th>Wallet Balance</th>
-<th>Action</th>
+<th class="ui-main ui-act">Action</th>
 </tr>
 </thead>
 <tbody>
 <?php foreach ($list['rows'] as $row1) { ?>
 <tr>
 <td class="center"><?= Admin_list::e($row1['driver_id']) ?></td>
-<td class="center"><?= Admin_list::e($row1['user_name']) ?><?php if ($row1['is_verified'] != 1) { ?> <span class="label label-warning">Unverified</span><?php } ?></td>
+<td class="center"><?= Admin_list::e($row1['user_name']) ?><?php if ($row1['is_verified'] == 2) { ?> <span class="label label-info">New licence to check</span><?php } elseif ($row1['is_verified'] != 1) { ?> <span class="label label-warning">Unverified</span><?php } ?><?php if ($row1['licence_expired']) { ?> <span class="label label-danger">Licence expired</span><?php } ?></td>
 <td class="center"><?= Admin_list::e($row1['phone']) ?></td>
+<td class="center"><?= Admin_list::e($row1['city'] ?? '-') ?></td>
+<td class="center">₹<?= number_format((float) $row1['wallet_amount'], 2) ?></td>
 <td class="center"><?= Admin_list::e($row1['email']) ?></td>
 <td class="center"><?= Admin_list::e($row1['gender']) ?></td>
 <td class="center"><?= !empty($row1['dob']) ? date('d/m/Y', strtotime($row1['dob'])) : '-' ?></td>
-<td class="center"><?= Admin_list::e($row1['city'] ?? '-') ?></td>
 <td class="center"><?= Admin_list::e($row1['referral_code']) ?></td>
-<td class="center">₹<?= number_format((float) $row1['wallet_amount'], 2) ?></td>
-<td class="center">
-<a class="btn" title="View Notification" href="<?= base_url() ?>admin/view_message?iddriver=<?= (int) $row1['driver_id'] ?>"><i class="fa fa-bell"></i></a>
-<a class="btn" title="View booking" href="<?= base_url() ?>admin/view_driver_id_booking?iddriver=<?= (int) $row1['driver_id'] ?>"><i class="fa-solid fa-calendar-days"></i></a>
-<a class="btn" title="View Details" href="<?= base_url() ?>admin/documents?iddriver=<?= (int) $row1['driver_id'] ?>"><i class="fa-solid fa-circle-info"></i></a>
-<a title="Update" href="<?= base_url() ?>admin/edit_driver?iddriver=<?= (int) $row1['driver_id'] ?>"><i class="fa fa-pencil-square-o"></i></a>&nbsp;&nbsp;
-<a href="<?= base_url() ?>admin/delete_driver/<?= (int) $row1['driver_id'] ?>" title="Delete" onclick="return confirm('Are you sure delete?')"><i class="fa fa-trash-o "></i></a>
-<?php if ($row1['user_status'] == 'Inactive') { ?><a class="assess" title="<?= (int) $row1['driver_id'] ?>" href="#"><i class="fa fa-check-square-o"></i></a><?php } ?>
-</td>
+<td class="center"><?php $this->load->view('partials/driver_actions', array('driver' => $row1, 'with_reject' => false)); ?></td>
 </tr>
 <?php }
 if (!$list['rows']) { ?>

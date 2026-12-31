@@ -40,12 +40,12 @@
     <!-- ============================================================== -->
     <div class="row page-titles">
         <div class="col-md-5 align-self-center">
-            <h3 class="text-themecolor">Edit Promo Code</h3>
+            <h3 class="text-themecolor">Edit promo code</h3>
         </div>
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                <li class="breadcrumb-item">Promocode Management</li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/view_promocode">Promo codes</a></li>
                 <li class="breadcrumb-item active">Edit</li>
             </ol>
         </div>
@@ -86,7 +86,7 @@
                                 <div class="col-md-6">
                                     <div class="form-group">
                                         <label>Promo Code</label>
-                                        <input class="form-control" value="<?php echo $row->id; ?>" name="id" id="id" type="hidden">
+                                        <input class="form-control" value="<?php echo Admin_list::e($row->id); ?>" name="id" id="id" type="hidden">
                                         <input class="form-control regcom" value="<?php echo html_escape($row->promocode); ?>" placeholder="Promo Code" name="promocode" id="promocode">
                                         <label id="promocode-error" class="error" for="promocode"></label>
                                     </div>
@@ -104,7 +104,7 @@
                                             <option value="all" <?php if (in_array('all', $driver_id)) echo 'selected="selected"'; ?>>all</option>
                                            <?php foreach ($driver_details as $diver) { ?>
                                             
-                                            <option value="<?php echo $diver['id'] ?>" <?php if (in_array($diver['id'], $driver_id)) echo 'selected="selected"'; ?>><?php echo $diver['username'] ?></option>
+                                            <option value="<?php echo Admin_list::e($diver['id']) ?>" <?php if (in_array($diver['id'], $driver_id)) echo 'selected="selected"'; ?>><?php echo Admin_list::e($diver['username']) ?></option>
                                            <?php } ?>
                                         </select>
                                     </div>
@@ -122,7 +122,7 @@
 
                                                 <?php foreach ($driver_details as $diver) { ?>
 
-                                            <option value="<?php echo $diver['id'] ?>" <?php if (in_array($diver['id'], $driver_id)) echo 'selected="selected"'; ?>><?php echo $diver['username'] ?></option>
+                                            <option value="<?php echo Admin_list::e($diver['id']) ?>" <?php if (in_array($diver['id'], $driver_id)) echo 'selected="selected"'; ?>><?php echo Admin_list::e($diver['username']) ?></option>
                                                 <?php  } ?>
                                             </select>
 

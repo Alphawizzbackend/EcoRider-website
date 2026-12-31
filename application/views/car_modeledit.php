@@ -7,13 +7,13 @@
 	<!-- ============================================================== -->
 	<div class="row page-titles">
 		<div class="col-md-5 align-self-center">
-			<h3 class="text-themecolor">Edit Car Details</h3>
+			<h3 class="text-themecolor">Edit vehicle type</h3>
 		</div>
 		<div class="col-md-7 align-self-center">
 			<ol class="breadcrumb">
-				<li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-				<li class="breadcrumb-item">Cars</li>
-				<li class="breadcrumb-item active">Edit Car Details</li>
+				<li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+				<li class="breadcrumb-item"><a href="<?= base_url() ?>admin/cab_model">Vehicle types</a></li>
+				<li class="breadcrumb-item active">Edit</li>
 			</ol>
 		</div>
 		<div class="">
@@ -93,7 +93,7 @@
 								<div class="col-md-6 d-none">
 									<div class="form-group">
 										<label>Per Hours Charges</label>
-										<input name="per_hour_charges" type="number" class="form-control" required value="<?php echo htmlspecialchars($edit_car_details->per_hour_charges); ?>">
+										<input name="per_hour_charges" type="number" min="0" class="form-control" required value="<?php echo htmlspecialchars($edit_car_details->per_hour_charges); ?>">
 									</div>
 								</div>
 

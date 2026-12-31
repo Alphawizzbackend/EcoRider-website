@@ -19,7 +19,7 @@
 
     <div class="row page-titles">
         <div class="col-md-5 align-self-center">
-            <h3 class="text-themecolor">Map</h3>
+            <h3 class="text-themecolor">Live map</h3>
         </div>
         <!-- <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
@@ -214,8 +214,8 @@
                     if (isNaN(seller_lat) || isNaN(seller_lng)) return;
 
                     var vehicle = parseFloat(seller[3])
-                    var user_image = seller[4]
-                    var phone = seller[5]
+                    var user_image = encodeURIComponent(seller[4] || '')
+                    var phone = $('<i>').text(seller[5] || '').html()
                     const myLatLng2 = {
                         lat: seller_lat,
                         lng: seller_lng

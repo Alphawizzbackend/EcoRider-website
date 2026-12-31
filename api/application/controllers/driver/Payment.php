@@ -2941,6 +2941,8 @@ class Payment extends REST_Controller
                 // The customer's contact details are shown only after the driver has accepted
                 if (!in_array($data['accept_reject'], [1, 6])) {
                     $data = $this->ride_rules_model->hide_customer_contact($data);
+                } else {
+                    $data = $this->ride_rules_model->hide_customer_private([$data])[0];
                 }
 
 
@@ -4702,9 +4704,8 @@ class Payment extends REST_Controller
         $accept_reject = (int) $this->post('accept_reject');
         $driver_id = (int) $this->post('driver_id');
         $otp = $this->post('otp');
-        $distance = $this->post('extra_distance') ?? 0;
         $type = $this->post('type');
-        $time = ceil(floatval($this->post('extra_time') ?? 0));
+        // extra_time and extra_distance of the request are ignored: the overtime is worked out below
         $settings = $this->db->get('settings')->row_array();
 
         $admin_percentage = $settings['admin_commision'] ?? 10;
@@ -4766,14 +4767,16 @@ class Payment extends REST_Controller
                 $over_time_amount = !empty($car->per_hour_overtime_charges) ? $car->per_hour_overtime_charges : $settings['over_time_amount'];
             }
 
-            $booking_otp = $booking_data->start_otp;
-            if (($accept_reject != 3) || ($booking_otp != $otp)) {
+            $this->load->model('driver_auth_model');
+            $otp_error = $accept_reject != 3 ? 'OTP invalid'
+                : $this->driver_auth_model->ride_otp_error($driver_id, $booking_id, $booking_data->start_otp, $otp);
+            if ($otp_error !== '') {
 
                 $this->response([
 
                     'status' => false,
 
-                    'message' => 'OTP invalid',
+                    'message' => $otp_error,
 
                 ], REST_Controller::HTTP_OK);
             } else if ($booking_data->status == 'complete') {
@@ -4804,16 +4807,11 @@ class Payment extends REST_Controller
                 $hours = $data->hours;
                 $paid_amount = $data->amount ?? 0;
 
-                $per_km_rate = 0;
-                if ($city_rates) {
-                    $per_km_rate = $city_rates->per_km_rate ?? 0;
-                } else {
-                    $per_km_rate = $car->per_km_charge ?? $settings['per_km_charge'] ?? 0;
-                }
+                // Only the server decides the overtime: the minutes between the booked end and now
+                $this->load->model('ride_rules_model');
+                $time = $this->ride_rules_model->overtime_minutes($data->drop_date, $data->drop_time);
 
                 $overtime_pricing = calculate_overtime_charge($time, $over_time_amount);
-                $extra_time_charge = $overtime_pricing['charge'];
-                $extra_km_charge = (!empty($distance)) ? ($distance * $per_km_rate) : 0;
 
                 date_default_timezone_set("Asia/Calcutta");
 
@@ -4823,21 +4821,8 @@ class Payment extends REST_Controller
 
                 if (!empty($data)) {
 
-                    if ($distance == '0' && $time == '0') {
-                        $add_on_distance = '0';
-                        $add_on_time = '0';
-                        $final_amount = $paid_amount;
-                    } elseif (!empty($time)) {
-                        $add_on_time = $overtime_pricing['minutes'];
-                        $time_charger = $overtime_pricing['per_minute_rate'];
-                        $add_on_charge = $overtime_pricing['charge'];
-                        $final_amount = $paid_amount + $add_on_charge;
-                    } else {
-                        $add_on_distance = '0';
-                        $add_on_time = '0';
-                        $add_on_charge = '0';
-                        $final_amount = $paid_amount;
-                    }
+                    $add_on_charge = $overtime_pricing['charge'];
+                    $final_amount = $paid_amount + $add_on_charge;
 
                     if ($accept_reject == 3) {
 
@@ -4946,7 +4931,10 @@ class Payment extends REST_Controller
                         $commission_amount = floatval($admin_com['admin_commision'] ?? 0);
                         $gst_amount = floatval($admin_com['gst_amount'] ?? 0);
                         $total_commission_gst = $commission_amount + $gst_amount;
-                        $complete_ride_amount = floatval($admin_com['amount'] ?? 0);
+                        // Of a ride that was paid before, only that payment is credited. The customer has not paid the overtime:
+                        // the driver collects it in cash.
+                        $complete_ride_amount = $payment_media == 'cash' ? floatval($admin_com['amount'] ?? 0) : floatval($paid_amount);
+                        $collect_in_cash = $payment_media == 'cash' ? 0 : round(floatval($add_on_charge), 2);
 
                         date_default_timezone_set("Asia/Calcutta");
                         $time = date("H:i:A");
@@ -5214,7 +5202,10 @@ class Payment extends REST_Controller
 
                                 $referral_user = $this->db->get_where('userdetails', ['referral_code' => $user['friends_code']])->row_array();
 
-                                if (!empty($referral_user)) {
+                                // The bonus is due once, when the friend has completed the number of rides in the settings
+                                $rides_done = $this->db->where(['user_id' => $user_id, 'status' => 'complete'])->count_all_results('bookingdetails');
+
+                                if (!empty($referral_user) && $rides_done >= $min_bookings) {
                                     $referral_id = $referral_user['id'];
                                     $friend_id = $user_id;
 
@@ -5297,7 +5288,9 @@ class Payment extends REST_Controller
 
                                 $referral_driver = $this->db->get_where('driver_details', ['referral_code' => $driver['friends_code']])->row_array();
 
-                                if (!empty($referral_driver)) {
+                                $rides_done_driver = $this->db->where(['assigned_for' => (string) $driver_id, 'status' => 'complete'])->count_all_results('bookingdetails');
+
+                                if (!empty($referral_driver) && $rides_done_driver >= $min_bookings_driver) {
                                     $referral_id_driver = $referral_driver['id'];
                                     $friend_id_driver = $driver_id;
 
@@ -5398,6 +5391,9 @@ class Payment extends REST_Controller
                         } else {
                             $msg = "Your ride completed";
                         }
+                        if ($collect_in_cash > 0) {
+                            $msg .= ". Please pay Rs $collect_in_cash for the overtime to the driver in cash.";
+                        }
                         $fcmMsg = array(
                             'title' => 'Complete',
                             'body' => $msg,
@@ -5421,7 +5417,9 @@ class Payment extends REST_Controller
 
                                 'status' => true,
 
-                                'message' => 'You Have Complete Ride',
+                                'message' => 'You Have Complete Ride' . ($collect_in_cash > 0 ? ". Please collect Rs $collect_in_cash for the overtime from the customer in cash." : ''),
+
+                                'collect_in_cash' => $collect_in_cash,
 
                             ], REST_Controller::HTTP_OK);
                         } else {
@@ -7116,7 +7114,7 @@ class Payment extends REST_Controller
                 $this->response([
                     'status' => true,
                     'message' => 'Get Booking detail',
-                    'data' => $data,
+                    'data' => $this->ride_rules_model->hide_customer_private($data),
                 ], REST_Controller::HTTP_OK);
             } else {
                 $this->response([
@@ -7258,7 +7256,7 @@ class Payment extends REST_Controller
                 'message' => 'Get Booking detail',
                 'total_amount' => $total_amount,
                 'total_ride' => $total_ride,
-                'data' => $data,
+                'data' => $this->ride_rules_model->hide_customer_private($data),
 
             ], REST_Controller::HTTP_OK);
         } else {
@@ -7289,7 +7287,8 @@ class Payment extends REST_Controller
             $this->response([
                 'status' => true,
                 'message' => 'Get Booking detail',
-                'data' => $data,
+                'data' => in_array($data[0]['accept_reject'], [1, 3, 6]) ? $this->ride_rules_model->hide_customer_private($data)
+                    : array_map([$this->ride_rules_model, 'hide_customer_contact'], $data), // not accepted yet
                 'odhometer' => $result
             ], REST_Controller::HTTP_OK);
         } else {
@@ -7369,6 +7368,7 @@ class Payment extends REST_Controller
         $total_amount = $data1->total_amount;
         $total_ride = $data1->total_ride;
         if (!empty($data)) {
+            $data = $this->ride_rules_model->hide_customer_private($data);
 
             // $results[$ikey]['pickup_date_time'] = date('d M, Y h:i A', strtotime($result['pickup_date_time']));
 
@@ -7601,6 +7601,8 @@ class Payment extends REST_Controller
             foreach ($data as $rkey => $res) {
                 if ($res['assigned_for'] != $assigned_for) {
                     $data[$rkey] = $this->ride_rules_model->hide_customer_contact($data[$rkey]);
+                } else {
+                    $data[$rkey] = $this->ride_rules_model->hide_customer_private([$data[$rkey]])[0];
                 }
                 $data[$rkey]['pickup_date'] = date('d M, Y', strtotime($res['pickup_date']));
                 $data[$rkey]['pickup_time'] = date('h:i A', strtotime($res['pickup_time']));
@@ -7638,13 +7640,20 @@ class Payment extends REST_Controller
         $postArr['booking_id'] = $booking_id;
         if (!empty($_FILES["image"]["size"]) > 0) {
             $config["upload_path"] = "./../upload/bookings/";
+            if (!is_dir($config["upload_path"])) {
+                mkdir($config["upload_path"], 0755, true);
+            }
 
             $config["allowed_types"] = "gif|jpg|png|jpeg";
 
             $this->load->library("upload", $config);
 
             if (!$this->upload->do_upload("image")) {
-                $error = ["error" => $this->upload->display_errors()];
+                $this->response([
+                    'status' => false,
+                    'message' => 'The picture could not be saved. Please choose it again.',
+                ], REST_Controller::HTTP_OK);
+                return;
             } else {
                 $image = $this->upload->data()["file_name"];
 
@@ -9080,18 +9089,21 @@ class Payment extends REST_Controller
         $this->db->where('id', $booking_id)
             ->where('assigned_for', (string) $driver_id)
             ->where_not_in('status', ['Cancelled', 'complete'])
+            // A started ride has the customer in the car: it can only be completed
+            ->where("IFNULL(otp_status, 0) <> 1 AND accept_reject <> 6", null, false)
             ->update('bookingdetails', [
                 'status' => 'Cancelled',
                 'accept_reject' => $accept_reject,
-                'reason' => preg_replace('/[^a-zA-Z0-9_ -]/s', '', $reason)
+                'reason' => Input_rules::cancel_reason($reason)
             ]);
 
         if ($this->db->affected_rows() == 0) {
             $this->db->trans_complete();
             $current = $this->db->select('status')->where('id', $booking_id)->get('bookingdetails')->row();
+            $messages = ['complete' => 'Ride already completed', 'Cancelled' => 'Ride already cancelled'];
             $this->response([
                 'status' => false,
-                'message' => ($current && $current->status == 'complete') ? 'Ride already completed' : 'Ride already cancelled'
+                'message' => $messages[$current->status ?? ''] ?? 'This ride has already started. Please complete it.'
             ], REST_Controller::HTTP_OK);
             return;
         }
@@ -10514,7 +10526,7 @@ class Payment extends REST_Controller
         $booking_id = (int) $this->post('booking_id');
         $accept_reject = 6; // started; the state is never taken from the request
         $driver_id = (int) $this->post('driver_id');
-        $otp = (int) $this->post('otp');
+        $otp = $this->post('otp');
         if (empty($booking_id)) {
 
             $this->response([
@@ -10526,20 +10538,25 @@ class Payment extends REST_Controller
             ], REST_Controller::HTTP_OK);
         } else {
 
-            // $sql_driver = "SELECT * FROM bookingdetails WHERE `id` = '$booking_id' AND `booking_otp` = '$otp'";
-            $sql_driver = "SELECT * FROM bookingdetails WHERE `id` = '$booking_id' AND `start_otp` = '$otp'";
-            $query_driver = $this->db->query($sql_driver);
-            $booking_data = $query_driver->row();
+            $booking_data = $this->db->query('SELECT * FROM bookingdetails WHERE id = ?', [$booking_id])->row();
 
-            $booking_otp = $booking_data->start_otp ?? null;
+            $this->load->model('driver_auth_model');
+            $this->load->model('ride_rules_model');
+            $otp_error = (!$booking_data || $booking_data->assigned_for != $driver_id) ? 'OTP invalid'
+                : $this->driver_auth_model->ride_otp_error($driver_id, $booking_id, $booking_data->start_otp, $otp);
+            // The OTP to start ends some time after the booked end. A ride that has started keeps its new OTP until it is completed.
+            if ($otp_error === '' && $booking_data->accept_reject == 1 && $booking_data->otp_status != 1
+                && $this->ride_rules_model->start_otp_expired($booking_data->drop_date, $booking_data->drop_time)) {
+                $otp_error = 'This OTP has expired because the booked ride time is over. Please cancel this ride and ask the customer to book again.';
+            }
 
-            if (empty($otp) || $booking_otp != $otp || $booking_data->assigned_for != $driver_id) {
+            if ($otp_error !== '') {
 
                 $this->response([
 
                     'status' => false,
 
-                    'message' => 'OTP invalid',
+                    'message' => $otp_error,
 
                 ], REST_Controller::HTTP_OK);
             } else if ($booking_data->status == 'Cancelled') {
@@ -10561,7 +10578,7 @@ class Payment extends REST_Controller
 
                 // $date_added = (date("Y-m-d H:i:s"));
 
-                $otp = mt_rand(1000, 9999);
+                $otp = random_int(1000, 9999);
 
                 $sql_accept = $this->db->query(
                     "UPDATE bookingdetails SET accept_reject='$accept_reject',assigned_for='$driver_id',start_time='$start_time',start_otp='$otp',otp_status='1'
@@ -11347,7 +11364,7 @@ class Payment extends REST_Controller
 
                 'message' => 'Rental List',
 
-                'data' => $data,
+                'data' => $this->ride_rules_model->hide_customer_private($data),
 
             ], REST_Controller::HTTP_OK);
         } else {
@@ -13132,7 +13149,7 @@ class Payment extends REST_Controller
 
             $sql = "Select sharing_rides.latitude as pickuplatitude,sharing_rides.longitude as pickuplongitude,sharing_rides.*,sharing_rides.otp as rideotp ,userdetails.*  from sharing_rides join userdetails on userdetails.id =sharing_rides.user_id where    sharing_rides.booking_id='$booking_id' and  sharing_rides.ride_status!='4'order by sharing_rides.id desc";
             $query = $this->db->query($sql);
-            $data[$i]['share_user_data'] = $query->result_array();
+            $data[$i]['share_user_data'] = $this->ride_rules_model->hide_customer_private($query->result_array());
         }
         if (!empty($data)) {
             $this->response([
@@ -13141,7 +13158,7 @@ class Payment extends REST_Controller
 
                 'message' => 'Intercity Ride List',
 
-                'data' => $data,
+                'data' => $this->ride_rules_model->hide_customer_private($data),
 
             ], REST_Controller::HTTP_OK);
         } else {

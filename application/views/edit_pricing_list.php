@@ -117,13 +117,13 @@ else{
     <div class="container-fluid">
         <div class="row page-titles">
             <div class="col-md-5 align-self-center">
-                <h3 class="text-themecolor"> Edit Price</h3>
+                <h3 class="text-themecolor">Edit pricing</h3>
             </div>
             <div class="col-md-7 align-self-center">
                 <ol class="breadcrumb">
-                    <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                    <li class="breadcrumb-item">Price</li>
-                    <li class="breadcrumb-item active">Edit Price</li>
+                    <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                    <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/pricing">Pricing</a></li>
+                    <li class="breadcrumb-item active">Edit</li>
                 </ol>
             </div>
             <div class="">
@@ -252,9 +252,7 @@ else{
                                                 		</td>  -->
 
                                                         <td class="center">
-                                        <a title="Update" href="#" class="showForm" data-id="<?php echo $car_dtls->id; ?>">
-                                            <i class="fa fa-pencil-square-o"></i>
-                                        </a>&nbsp;&nbsp;
+                                        <a title="Update" href="#" class="showForm btn btn-sm" data-id="<?php echo $car_dtls->id; ?>"><i class="fa-solid fa-pen"></i> Edit</a>
                                                     </td>
                                             </tr>
                                         <?php }

@@ -33,6 +33,8 @@ $booking_filters = array(
     'day' => array('type' => 'select', 'label' => 'Day', 'options' => array('today' => array('Today', 'b.created_date = CURDATE()'))),
     'from' => array('type' => 'from', 'label' => 'Booked from', 'column' => 'b.created_date'),
     'to' => array('type' => 'to', 'label' => 'Booked to', 'column' => 'b.created_date'),
+    'ride_from' => array('type' => 'from', 'pair' => 'ride', 'label' => 'Ride day from', 'column' => 'b.pickup_date'),
+    'ride_to' => array('type' => 'to', 'pair' => 'ride', 'label' => 'Ride day to', 'column' => 'b.pickup_date'),
     'driver' => array('type' => 'id', 'label' => 'Driver ID', 'column' => 'COALESCE(NULLIF(b.assigned_for, \'\'), b.driver_id)'),
     'customer' => array('type' => 'id', 'label' => 'Customer ID', 'column' => 'b.user_id'),
     'city' => array('type' => 'select', 'label' => 'City', 'column' => 'LOWER(TRIM(b.city_name))', 'lookup' => "SELECT DISTINCT LOWER(TRIM(city_name)) AS id, TRIM(city_name) AS label FROM bookingdetails WHERE TRIM(city_name) <> '' GROUP BY LOWER(TRIM(city_name)) ORDER BY label"),
@@ -59,15 +61,25 @@ $booking_sort = array(
     'amount_low' => array('Lowest amount', 'b.amount ASC, b.id DESC'),
 );
 
+// The same rule as in api/application/models/Ride_rules_model.php: the last valid day is the expiry date itself, in India
+$india_today = "DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30'))";
+$licence_expired = "d.driving_expire > '1900-01-01' AND d.driving_expire < $india_today";
 $driver_columns = "d.id, d.id AS driver_id, d.user_name, d.phone, d.email, d.gender, d.dob, d.city, d.referral_code, d.wallet_amount, d.user_status,
-    d.is_active, d.is_verified, d.is_block, d.online_ofline, d.reject, d.created_at,
-    IF(d.is_active = 1, 'Active', 'Inactive') AS active_label, IF(d.is_verified = 1, 'Verified', 'Unverified') AS verified_label,
+    d.is_active, d.is_verified, d.is_block, d.online_ofline, d.reject, d.created_at, d.driving_expire, ($licence_expired) AS licence_expired,
+    IF(d.is_active = 1, 'Active', 'Inactive') AS active_label, IF(d.is_verified = 1, 'Verified', IF(d.is_verified = 2, 'New licence to check', 'Unverified')) AS verified_label,
     IF(d.online_ofline = 1, 'Online', 'Offline') AS online_label";
 $driver_filters = array(
     'q' => array('type' => 'search', 'label' => 'ID, name, phone, email or referral code', 'columns' => array('d.id', 'd.user_name', 'd.phone', 'd.email', 'd.referral_code')),
     'online' => array('type' => 'select', 'label' => 'Availability', 'options' => array('1' => array('Online', 'd.online_ofline = 1'), '2' => array('Offline', 'd.online_ofline IS NULL OR d.online_ofline <> 1'))),
     'active' => array('type' => 'select', 'label' => 'Account', 'options' => array('1' => array('Active', 'd.is_active = 1'), '0' => array('Inactive', 'd.is_active IS NULL OR d.is_active <> 1'))),
     'verified' => array('type' => 'select', 'label' => 'Verification', 'options' => array('1' => array('Verified', 'd.is_verified = 1'), '0' => array('Unverified', 'd.is_verified IS NULL OR d.is_verified <> 1'))),
+    'licence' => array('type' => 'select', 'label' => 'Licence', 'options' => array(
+        'expired' => array('Expired', $licence_expired),
+        'check' => array('New, to check', 'd.is_verified = 2'),
+        'soon' => array('Expires within 30 days', "d.driving_expire >= $india_today AND d.driving_expire <= $india_today + INTERVAL 30 DAY"),
+        'valid' => array('Valid', "d.driving_expire >= $india_today"),
+        'none' => array('No date', "d.driving_expire IS NULL OR d.driving_expire <= '1900-01-01'"),
+    )),
     'city' => array('type' => 'select', 'label' => 'City', 'column' => 'LOWER(TRIM(d.city))', 'lookup' => "SELECT LOWER(TRIM(city)) AS id, UPPER(TRIM(city)) AS label FROM driver_details WHERE TRIM(city) <> '' GROUP BY LOWER(TRIM(city)) ORDER BY label"),
     'from' => array('type' => 'from', 'label' => 'Joined from', 'column' => 'd.created_at'),
     'to' => array('type' => 'to', 'label' => 'Joined to', 'column' => 'd.created_at'),
@@ -80,7 +92,7 @@ $driver_sort = array(
     'wallet_low' => array('Lowest wallet balance', 'CAST(d.wallet_amount AS DECIMAL(14,2)) ASC, d.id DESC'),
 );
 $driver_export = array('Driver ID' => 'id', 'Name' => 'user_name', 'Phone' => 'phone', 'Email' => 'email', 'Gender' => 'gender', 'Date of birth' => 'dob', 'City' => 'city',
-    'Referral code' => 'referral_code', 'Wallet balance' => 'wallet_amount', 'Account' => 'active_label', 'Verification' => 'verified_label', 'Availability' => 'online_label', 'Joined' => 'created_at');
+    'Referral code' => 'referral_code', 'Wallet balance' => 'wallet_amount', 'Account' => 'active_label', 'Verification' => 'verified_label', 'Licence expiry' => 'driving_expire', 'Availability' => 'online_label', 'Joined' => 'created_at');
 
 $config['users'] = array(
     'title' => 'Customers',
@@ -128,7 +140,8 @@ $config['bookings'] = array(
     'sort' => $booking_sort,
     'export' => array('Booking ID' => 'b_id', 'Customer ID' => 'user_id', 'Customer' => 'username', 'Mobile' => 'mobile', 'Driver ID' => 'ride_driver_id', 'Driver' => 'driver_name',
         'Pickup' => 'pickup_address', 'Drop' => 'drop_address', 'City' => 'city_name', 'Vehicle' => 'car_model', 'Trip type' => 'trip_name', 'Base fare' => 'base_fare', 'GST' => 'gst_amount',
-        'Commission' => 'admin_commision', 'Night charge' => 'night_charge', 'Total amount' => 'amount', 'Payment method' => 'payment_media', 'State' => 'state', 'Reason' => 'reason', 'Booked on' => 'created_date'),
+        'Commission' => 'admin_commision', 'Night charge' => 'night_charge', 'Total amount' => 'amount', 'Payment method' => 'payment_media', 'State' => 'state', 'Reason' => 'reason', 'Booked on' => 'created_date',
+        'Pickup date' => 'pickup_date', 'Pickup time' => 'pickup_time', 'Drop date' => 'drop_date', 'Drop time' => 'drop_time'),
 );
 
 $config['commission'] = array(
@@ -455,15 +468,20 @@ $config['sos'] = array(
 
 $no_booking = "(cd.booking_id IS NULL OR cd.booking_id = 0)";
 $replies = '(SELECT COUNT(*) FROM contact_replies cr WHERE cr.contact_id = cd.id AND (cr.booking_id IS NULL OR cr.booking_id = 0))';
+// The last message is not from the admin team. Answers of the first version are in contact_details.reply_message.
+// The dashboard counts with the same condition: Admin::open_support_counts()
+$unanswered = "COALESCE((SELECT cr.user_type FROM contact_replies cr WHERE cr.contact_id = cd.id AND (cr.booking_id IS NULL OR cr.booking_id = 0) ORDER BY cr.created_at DESC, cr.id DESC LIMIT 1),
+    IF(TRIM(COALESCE(cd.reply_message, '')) <> '', 'admin', 'none')) <> 'admin'";
 $config['support'] = array(
     'title' => 'Support messages',
-    'select' => "cd.*, $replies AS reply_count, IF($replies > 0, 'Replied', 'New') AS reply_state,
+    'select' => "cd.*, $replies AS reply_count, IF($replies > 0, 'Replied', 'New') AS reply_state, $unanswered AS unanswered,
         (SELECT cr.reply_message FROM contact_replies cr WHERE cr.contact_id = cd.id AND (cr.booking_id IS NULL OR cr.booking_id = 0) ORDER BY cr.created_at DESC, cr.id DESC LIMIT 1) AS latest_reply,
         (SELECT MAX(cr.created_at) FROM contact_replies cr WHERE cr.contact_id = cd.id AND (cr.booking_id IS NULL OR cr.booking_id = 0)) AS latest_reply_date",
     'from' => 'contact_details cd',
     'where' => $no_booking,
     'filters' => array(
         'q' => array('type' => 'search', 'label' => 'Name, email, subject or message', 'columns' => array('cd.name', 'cd.email', 'cd.subject', 'cd.description')),
+        'answer' => array('type' => 'select', 'label' => 'Answer', 'options' => array('open' => array('Unanswered', $unanswered), 'done' => array('Answered', "NOT ($unanswered)"))),
     ),
     'sort' => array('newest' => array('Newest first', 'cd.created_at DESC, cd.id DESC')),
     'export' => array('ID' => 'id', 'Sent by' => 'user_type', 'Name' => 'name', 'Email' => 'email', 'Subject' => 'subject', 'Message' => 'description', 'Replies' => 'reply_count', 'State' => 'reply_state', 'Date' => 'created_at'),

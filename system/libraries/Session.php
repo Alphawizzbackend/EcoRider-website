@@ -685,7 +685,8 @@ class CI_Session {
 			$expire,
 			$this->cookie_path,
 			$this->cookie_domain,
-			$this->cookie_secure
+			$this->cookie_secure OR ini_get('session.cookie_secure'),
+			TRUE // no script needs this cookie
 		);
 	}
 

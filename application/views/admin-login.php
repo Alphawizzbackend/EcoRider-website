@@ -16,69 +16,98 @@
       <link rel="stylesheet" href="<?php echo base_url();?>assets/adminlte/dist/css/AdminLTE.min.css">
       <!-- iCheck -->
       <link rel="stylesheet" href="<?php echo base_url();?>assets/adminlte/plugins/iCheck/square/blue.css">
+      <!-- the font of the admin panel -->
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Poppins:400,500,600">
    </head>
    <style>
+      /* same colours as assets/css/admin-theme.css */
+      body.login-page, .login-page .form-control, .login-page .btn, h4.login-box-msg {
+      font-family: "Poppins", "Helvetica Neue", Arial, sans-serif;
+      }
       .loginblock {
       background: url('<?= base_url('upload/background-3.jpg') ?>');
       background-size: cover;
       background-position: top center;
       background-repeat: no-repeat;
       position: relative;
-      height: calc(100vh - 0px);
+      min-height: 100vh;
       display: flex;
       align-items: center;
       }
       .loginblock:before {
       content: "";
-      background: rgb(60 60 60 / 58%);
+      background: rgb(34 38 44 / 72%);
       position: absolute;
       width: 100%;
       height: 100%;
       }
-      .login_page .alert {margin-top: 10px!important;text-align: center!important;padding: 5px!important;}
+      .login-box {
+      width: 380px;
+      max-width: 100%;
+      margin: 24px auto;
+      position: relative;
+      }
       .login-box-body {
-      background: #2a2a2a;
+      overflow: hidden;
+      padding: 0 28px 28px;
       border-top: 0;
-      color: #fffdfd;
+      border-radius: 12px;
+      background: linear-gradient(#22262c 50px, #fff 50px); /* dark behind the round corners of the logo bar */
+      color: #1f2937;
+      box-shadow: 0 16px 48px rgb(0 0 0 / 35%);
       }
-      .login-box-body .form-control-feedback {
-      color: #fff;
-      background: #f33f22;
-      font-weight: bold;
-      font-size: 16px;
-      }
-      .login-box-body{
-      background: #2a2a2a;
-      padding: 40px 25px;
-      border-top: 0;
-      color: #fffdfd;
-      border-radius: 5px;
+      /* the logo has white letters */
+      .login-logo {
+      margin: 0 -28px 24px;
+      padding: 14px;
+      background: #22262c;
       }
       h4.login-box-msg {
-      color: #fff;
+      padding: 0 0 18px;
+      color: #1f2937;
+      font-size: 17px;
+      font-weight: 600;
       }
-      .btn-primary {
-      background-color: #f33f22;
-      border-color: #f33f22;
-      margin-top: 15px;
-      font-weight: bold;
-      line-height: 0;
-      padding: 19px 0 21px;
+      .login-page .form-control {
+      height: 44px;
+      padding: 8px 42px 8px 12px;
+      border: 1px solid #c9d0d9;
+      border-radius: 8px;
+      color: #1f2937;
       font-size: 16px;
+      }
+      .login-page .form-control::placeholder {color: #6b7280;}
+      .login-page .form-control:focus {
+      border-color: #1d4ed8;
+      box-shadow: 0 0 0 3px rgb(29 78 216 / 15%);
+      }
+      .login-page .form-control-feedback {
+      width: 42px;
+      height: 44px;
+      line-height: 44px;
+      color: #6b7280;
+      font-size: 16px;
+      }
+      .login-page .btn-primary {
+      height: 44px;
+      margin-top: 6px;
+      border: 0;
+      border-radius: 8px;
+      background: #c8321a;
       color: #fff;
+      font-size: 15px;
+      font-weight: 600;
       }
-      .btn-primary:hover {
-      background-color: #000 !important;
-      border-color : #f33f22;
-      }
-      .form-control:focus {
-          border-color: #f33f22;
-          box-shadow: none;
-      }
-      .login-box {
-      width: 360px;
-      margin: 0 auto;
-      position: relative;
+      .login-page .btn-primary:hover, .login-page .btn-primary:focus {background: #a62814 !important; color: #fff;}
+      .login-page .btn-primary:focus-visible {outline: 2px solid #1d4ed8; outline-offset: 2px;}
+      .login_page .alert {
+      margin: 14px 0 0 !important;
+      padding: 10px 14px !important;
+      border: 1px solid #f2bcb6 !important;
+      border-radius: 8px;
+      background: #fde8e6 !important;
+      color: #b42318 !important;
+      text-align: center !important;
       }
    </style>
    <body class="hold-transition login-page">
@@ -98,13 +127,15 @@
                      <form role="form" id="adminlog">
                         <div class="form-group has-feedback">
                            <div class="form-group">
-                              <input class="form-control" placeholder="Username" name="email" type="text" autofocus maxlength="16" value="">
+                              <label class="sr-only" for="login_name">Username</label>
+                              <input class="form-control" id="login_name" placeholder="Username" name="email" type="text" autofocus maxlength="250" value="">
                            </div>
                            <span class="glyphicon glyphicon-envelope form-control-feedback"></span>
                         </div>
                         <div class="form-group has-feedback">
                            <div class="form-group">
-                              <input class="form-control" placeholder="Password" name="password" type="password" maxlength="16" value="">
+                              <label class="sr-only" for="login_password">Password</label>
+                              <input class="form-control" id="login_password" placeholder="Password" name="password" type="password" maxlength="72" value="">
                            </div>
                            <span class="fa fa-unlock-alt form-control-feedback"></span>
                         </div>

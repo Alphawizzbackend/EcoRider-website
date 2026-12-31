@@ -3219,7 +3219,7 @@ class Payment extends REST_Controller
     }
 
     // Clean the reason input
-    $reason = substr(preg_replace('/[^a-zA-Z0-9_ -]/s', '', $reason), 0, 350);
+    $reason = Input_rules::cancel_reason($reason);
 
     // Only the customer who made the booking may cancel it. Somebody else's booking gets the same answer as an unknown one.
     $request_user_id = (int) $this->post('user_id');

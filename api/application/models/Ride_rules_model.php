@@ -21,13 +21,48 @@ class Ride_rules_model extends CI_Model
     // Approving a rejected profile sets profile_status to 1 but leaves reject at 1.
     const REJECTED_SQL = "(IFNULL(d.profile_status, 0) = 2 OR (IFNULL(d.reject, 0) = 1 AND IFNULL(d.profile_status, 0) <> 1))";
 
+    // The last valid day is the expiry date itself, in India. A profile without a date is not refused.
+    const LICENCE_EXPIRED_SQL = "(d.driving_expire > '1900-01-01' AND d.driving_expire < DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30')))";
+
+    // Value of driver_details.is_verified after a driver has renewed an expired licence. The date is only what the driver
+    // typed: the driver gets rides again when the office has compared it with the photo ("Is Verified" in the panel).
+    const LICENCE_TO_CHECK = 2;
+
     // Accepted or started, and not yet finished or cancelled.
     const ACTIVE_RIDE_SQL = "(b.accept_reject IN (1, 6) AND b.status NOT IN ('Cancelled', 'complete'))";
+
+    // A booking that keeps the account of its customer open. Not open are older cancelled bookings, which have only the
+    // state 4, and cash requests of past days: no driver can accept them any more. admin/delete in the panel uses the same rule.
+    const OPEN_BOOKING_SQL = "(b.status NOT IN ('Cancelled', 'complete') AND IFNULL(b.accept_reject, 0) NOT IN (3, 4)
+        AND NOT (IFNULL(b.accept_reject, 0) IN (0, 5) AND TRIM(IFNULL(b.payment_media, '')) = 'Cash' AND IFNULL(b.pickup_date, '9999-12-31') < CURDATE()))";
+
+    // Whether the licence ends before this day. A profile without a date is not refused.
+    public function licence_ends_before($driving_expire, $day)
+    {
+        return $driving_expire > '1900-01-01' && $driving_expire < (string) $day;
+    }
 
     public function pickup_has_passed($pickup_date, $pickup_time)
     {
         $pickup = $this->timestamp($pickup_date, $pickup_time);
         return $pickup !== false && time() > $pickup + self::ACCEPT_GRACE_MINUTES * 60;
+    }
+
+    // Whole minutes since the booked end of the ride, 0 before it or when it is unreadable. The driver is paid for these,
+    // so they never come from the request.
+    public function overtime_minutes($drop_date, $drop_time)
+    {
+        $end = $this->timestamp($drop_date, $drop_time);
+        return $end === false ? 0 : max(0, (int) floor((time() - $end) / 60));
+    }
+
+    // A driver can be late, so the OTP to start the ride stays valid for this long after the booked end.
+    const START_OTP_GRACE_MINUTES = 120;
+
+    public function start_otp_expired($drop_date, $drop_time)
+    {
+        $end = $this->timestamp($drop_date, $drop_time);
+        return $end !== false && time() > $end + self::START_OTP_GRACE_MINUTES * 60;
     }
 
     // False when the date or time is missing or unreadable
@@ -146,7 +181,7 @@ class Ride_rules_model extends CI_Model
     {
         // The lock makes two accepts by the same driver wait for each other
         $driver = $this->db->query(
-            "SELECT d.is_active, d.is_block, " . self::REJECTED_SQL . " AS rejected FROM driver_details d WHERE d.id = ? FOR UPDATE",
+            "SELECT d.is_active, d.is_block, d.is_verified, d.driving_expire, " . self::LICENCE_EXPIRED_SQL . " AS licence_expired, " . self::REJECTED_SQL . " AS rejected FROM driver_details d WHERE d.id = ? FOR UPDATE",
             [$driver_id]
         )->row_array();
         if (empty($driver)) {
@@ -158,6 +193,12 @@ class Ride_rules_model extends CI_Model
         if ($driver['rejected'] == 1) {
             return 'Your profile has been rejected. Please contact support.';
         }
+        if ($driver['licence_expired'] == 1) {
+            return 'Your driving licence has expired. Please update it in your profile or contact support.';
+        }
+        if ($driver['is_verified'] == self::LICENCE_TO_CHECK) {
+            return 'Our office is checking your new driving licence. You can accept rides after that.';
+        }
 
         $active = $this->db->query(
             "SELECT b.id FROM bookingdetails b WHERE b.assigned_for = ? AND " . self::ACTIVE_RIDE_SQL . " LIMIT 1",
@@ -167,12 +208,15 @@ class Ride_rules_model extends CI_Model
             return 'Please complete your current ride (Booking ID ' . $active['id'] . ') before accepting another one.';
         }
 
-        $booking = $this->db->query("SELECT pickup_date, pickup_time, status FROM bookingdetails WHERE id = ?", [$booking_id])->row_array();
+        $booking = $this->db->query("SELECT pickup_date, pickup_time, drop_date, status FROM bookingdetails WHERE id = ?", [$booking_id])->row_array();
         if (empty($booking) || $booking['status'] == 'Cancelled') {
             return 'Ride Cancel';
         }
         if ($this->pickup_has_passed($booking['pickup_date'], $booking['pickup_time'])) {
             return 'This ride request has expired';
+        }
+        if ($this->licence_ends_before($driver['driving_expire'], $booking['drop_date'])) {
+            return 'Your driving licence expires before the end of this ride. Please update it in your profile or contact support.';
         }
 
         $this->db->query(
@@ -190,15 +234,19 @@ class Ride_rules_model extends CI_Model
         $drivers = $this->db->query(
             "SELECT d.* FROM driver_details d
             WHERE d.is_active = 1 AND IFNULL(d.is_block, 0) <> 1 AND d.online_ofline = 1 AND NOT " . self::REJECTED_SQL . "
+            AND NOT IFNULL(" . self::LICENCE_EXPIRED_SQL . ", 0) AND d.is_verified <> " . self::LICENCE_TO_CHECK . "
             AND NOT EXISTS (SELECT 1 FROM bookingdetails b WHERE b.assigned_for = d.id AND " . self::ACTIVE_RIDE_SQL . ")
             AND NOT EXISTS (SELECT 1 FROM notification_message n WHERE n.booking_id = ? AND n.driver_id = d.id)
             ORDER BY d.id DESC",
             [(int) $booking_id]
         )->result_array();
 
-        $ride = $this->db->query('SELECT latitude, longitude FROM bookingdetails WHERE id = ?', [(int) $booking_id])->row();
+        $ride = $this->db->query('SELECT latitude, longitude, drop_date FROM bookingdetails WHERE id = ?', [(int) $booking_id])->row();
         $limit = max(self::NOTIFY_KM, (float) $this->db->query('SELECT radius FROM settings ORDER BY id DESC LIMIT 1')->row('radius'));
         return array_values(array_filter($drivers, function ($driver) use ($ride, $limit) {
+            if ($ride && $this->licence_ends_before($driver['driving_expire'], $ride->drop_date)) {
+                return false;
+            }
             $km = $ride ? $this->distance_km($ride->latitude, $ride->longitude, $driver['latitude'], $driver['longitude']) : null;
             return $km === null || $km <= $limit; // an unknown position is no reason to leave a driver out
         }));
@@ -219,6 +267,15 @@ class Ride_rules_model extends CI_Model
         return 6371 * 2 * asin(min(1, sqrt($a)));
     }
 
+    // What the driver of an accepted ride gets: the customer's name, picture and phone number, but nothing else about them.
+    public function hide_customer_private($rows)
+    {
+        return array_map(function ($row) {
+            $phone = array_intersect_key($row, array_flip(['mobile', 'user_number', 'phone', 'driver_contact']));
+            return $phone + $this->hide_customer_contact($row);
+        }, $rows);
+    }
+
     // Blanks the customer's private details. The keys stay, so older app versions keep working.
     public function hide_customer_contact($row)
     {
@@ -226,7 +283,7 @@ class Ride_rules_model extends CI_Model
             'mobile', 'user_number', 'email', 'phone', 'dob', 'anniversary_date', 'address', 'pickupadd', 'home_address',
             'emergency_contact1', 'emergency_contact2', 'emergency_contact1_email', 'emergency_contact2_email',
             'license_number', 'license_front_image', 'license_back_image', 'rc_number', 'device_id', 'user_gcm_code',
-            'bank_name', 'account_number', 'ifsc_code', 'upi_id', 'wallet_amount', 'driver_contact',
+            'bank_name', 'account_number', 'ifsc_code', 'upi_id', 'wallet_amount', 'driver_contact', 'date_of_birth',
         ];
         foreach ($private as $key) {
             if (array_key_exists($key, $row)) {

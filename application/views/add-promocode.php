@@ -45,14 +45,14 @@
     <!-- ============================================================== -->
     <div class="row page-titles">
         <div class="col-md-5 align-self-center">
-            <h3 class="text-themecolor">Add Promo Code</h3>
+            <h3 class="text-themecolor">Add promo code</h3>
         </div>
 
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                <li class="breadcrumb-item">Promocode Management</li>
-                <li class="breadcrumb-item active">Add Promo Code</li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/view_promocode">Promo codes</a></li>
+                <li class="breadcrumb-item active">Add</li>
             </ol>
         </div>
         <div class="">
@@ -114,7 +114,7 @@
 
                                                 ?>
 
-                                                    <option value="<?php echo $value['id'] ?>"> <?php echo $value['username'] ?>-<?php echo $value['mobile'] ?></option>
+                                                    <option value="<?php echo Admin_list::e($value['id']) ?>"> <?php echo Admin_list::e($value['username']) ?>-<?php echo Admin_list::e($value['mobile']) ?></option>
                                                 <?php } ?>
                                             </select>
                                         </div>

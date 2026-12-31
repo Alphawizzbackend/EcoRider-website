@@ -96,3 +96,11 @@ $db['default'] = array(
 	'failover' => array(),
 	'save_queries' => TRUE
 );
+
+// A server can keep its own values in environment settings, so that uploading this file does not replace them
+foreach (array('hostname' => 'ECORIDER_DB_HOST', 'username' => 'ECORIDER_DB_USER', 'password' => 'ECORIDER_DB_PASS', 'database' => 'ECORIDER_DB_NAME') as $db_field => $db_setting) {
+	if (getenv($db_setting) !== false && getenv($db_setting) !== '') {
+		$db['default'][$db_field] = getenv($db_setting);
+	}
+}
+unset($db_field, $db_setting);

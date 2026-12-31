@@ -18,12 +18,20 @@
             return password_verify($password, $stored ? $stored : '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG') && $stored;
         }
 
-        /** Counts this try. True after 10 tries for one name, or 50 from one address, in 15 minutes. */
+        private function login_attempt_keys($username)
+        {
+            $ip = $this->input->ip_address();
+            // The name counts together with the address, so nobody else can lock an admin out
+            return array('name' => hash('sha256', 'admin:' . strtolower((string) $username) . '|' . $ip), 'ip' => hash('sha256', 'admin_ip:' . $ip));
+        }
+
+        /** Counts this try. True after 10 wrong tries for one name, or 50 in total, from one address in 15 minutes. */
         private function too_many_logins($username)
         {
             $blocked = false;
-            foreach (array('admin:' . strtolower((string) $username) => 10, 'admin_ip:' . $this->input->ip_address() => 50) as $key => $limit) {
-                $key = hash('sha256', $key);
+            $limits = array('name' => 10, 'ip' => 50);
+            foreach ($this->login_attempt_keys($username) as $kind => $key) {
+                $limit = $limits[$kind];
                 $count = $this->db->query("SELECT COUNT(*) AS n FROM driver_auth_attempts WHERE attempt_key = ? AND created_at > NOW() - INTERVAL 15 MINUTE", array($key))->row()->n;
                 if ($count >= $limit) {
                     $blocked = true;
@@ -59,7 +67,10 @@
                 echo 1;
                 return;
             }
-            $this->db->query("DELETE FROM driver_auth_attempts WHERE attempt_key = ?", array(hash('sha256', 'admin:' . strtolower((string) $username))));
+            // A right password is no attempt: forget the tries for this name and take this one back for the address
+            $keys = $this->login_attempt_keys($username);
+            $this->db->query("DELETE FROM driver_auth_attempts WHERE attempt_key = ?", array($keys['name']));
+            $this->db->query("DELETE FROM driver_auth_attempts WHERE attempt_key = ? ORDER BY created_at DESC LIMIT 1", array($keys['ip']));
             if (password_needs_rehash($admin->password, PASSWORD_DEFAULT)) {
                 $this->db->where('id', $admin->id)->update('adminlogin', array('password' => password_hash($password, PASSWORD_DEFAULT)));
             }
@@ -220,6 +231,12 @@
         function deleteuser($data)
         {
             $id = (int) $this->uri->segment(3);
+            // The same rule as OPEN_BOOKING_SQL in api/application/models/Ride_rules_model.php
+            $open = "b.status NOT IN ('Cancelled', 'complete') AND IFNULL(b.accept_reject, 0) NOT IN (3, 4)
+                AND NOT (IFNULL(b.accept_reject, 0) IN (0, 5) AND TRIM(IFNULL(b.payment_media, '')) = 'Cash' AND IFNULL(b.pickup_date, '9999-12-31') < CURDATE())";
+            if ($this->db->query("SELECT 1 FROM bookingdetails b WHERE b.user_id = ? AND $open LIMIT 1", array($id))->num_rows() > 0) {
+                return 3;
+            }
             $history = array('bookingdetails' => array('user_id'), 'user_wallet_transactions' => array('user_id'), 'user_transactions' => array('user_id'), 'razorpay_payments' => array('user_id'));
             $kept = $id > 0 && ($this->has_history($id, $history) || $this->db->query('SELECT 1 FROM userdetails WHERE id = ? AND wallet_amount <> 0', array($id))->num_rows() > 0);
             if ($kept) {
@@ -1354,6 +1371,11 @@
 
             $id = $data['rolename'];
 
+            $users = $this->db->where('role', $id)->count_all_results('adminlogin');
+            if ($users > 0) {
+                return 'Not removed: ' . $users . ($users == 1 ? ' user has' : ' users have') . ' this role. Give them another role first.';
+            }
+
             $this->db->where('rolename', $id);
 
             if ($this->db->delete('role')) {
@@ -1715,7 +1737,7 @@
 
             //  $title = $data['title'];
             $this->db->where('id', $id);
-            if ($this->db->update('License', $data)) {
+            if ($this->db->update('license', $data)) {
                 // echo $this->db->last_query();die;
                 return 1;
             } else {

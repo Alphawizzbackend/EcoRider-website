@@ -7,13 +7,12 @@
     <!-- ============================================================== -->
     <div class="row page-titles">
         <div class="col-md-5 align-self-center">
-            <h3 class="text-themecolor">Booking Cancel Reason</h3>
+            <h3 class="text-themecolor">Cancel reasons</h3>
         </div>
         <div class="col-md-7 align-self-center">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="<?php echo base_url(); ?>admin/dashboard">Home</a></li>
-                <li class="breadcrumb-item">Booking Cancel Reason</li>
-                <li class="breadcrumb-item active">Booking Cancel Reason</li>
+                <li class="breadcrumb-item"><a href="<?= base_url() ?>admin/dashboard">Home</a></li>
+                <li class="breadcrumb-item active">Cancel reasons</li>
             </ol>
         </div>
         <div class="">
@@ -88,10 +87,10 @@
 <table id="reasonList" class="nowrap table table-hover table-striped table-bordered" cellspacing="0" width="100%">
 <thead>
 <tr>
-<th>Id</th>
-<th>User Type</th>
-<th>Reason</th>
-<th>Action</th>
+<th class="ui-main ui-fix">Id</th>
+<th class="ui-main">User Type</th>
+<th class="ui-main">Reason</th>
+<th class="ui-main ui-act">Action</th>
 </tr>
 </thead>
 <tbody>
@@ -100,8 +99,10 @@
 <td class="center"><?= Admin_list::e($row1['id']) ?></td>
 <td class="center"><?= Admin_list::e(ucfirst($row1['user_type'])) ?></td>
 <td class="center wrap-text"><?= Admin_list::e($row1['reason']) ?></td>
-<td class="center"><a href="<?= base_url() ?>admin/edit_reason/<?= (int) $row1['id'] ?>" title="Edit"><i class="fa fa-pencil-square-o"></i></a>&nbsp;&nbsp;
-<a href="#" title="<?= (int) $row1['id'] ?>" class="delete"><i class="fa fa-trash-o"></i></a></td>
+<td class="center">
+<a class="btn btn-sm" href="<?= base_url() ?>admin/edit_reason/<?= (int) $row1['id'] ?>" title="Edit"><i class="fa-solid fa-pen"></i> Edit</a>
+<a href="#" title="<?= (int) $row1['id'] ?>" class="delete btn btn-sm btn-danger"><i class="fa-solid fa-trash-can"></i> Delete</a>
+</td>
 </tr>
 <?php }
 if (!$list['rows']) { ?>
@@ -146,7 +147,7 @@ if (!$list['rows']) { ?>
                 type: 'POST',
                 data: { id: id },
                 success: function(cancel) {
-                    if (cancel == 1) {
+                    if ($.trim(cancel) == '1') {
                         Swal.fire(
                             'Deleted!',
                             'The reason has been deleted.',
@@ -156,9 +157,9 @@ if (!$list['rows']) { ?>
                         });
                     } else {
                         Swal.fire(
-                            'Deleted!',
-                            'The reason has been deleted.',
-                            'success'
+                            'Not deleted',
+                            'The reason could not be deleted. Please try again.',
+                            'error'
                         ).then(() => {
                             location.reload();
                         });

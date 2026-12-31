@@ -7,7 +7,7 @@
 <!-- ============================================================== -->
 <div class="row page-titles">
    <div class="col-md-5 align-self-center">
-      <h3 class="text-themecolor">Change Password</h3>
+      <h3 class="text-themecolor">Change password</h3>
    </div>
    
    <div class="">
@@ -53,8 +53,8 @@
 						</div>
 
 
-						<button type="reset" class="btn btn-primary">Reset </button>
 						<input type="button" class="btn btn-primary" value="Submit "  name="Save" id="change-pass">
+						<button type="reset" class="btn btn-primary">Reset </button>
 
 						</div>
 						</form>
