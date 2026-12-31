@@ -3,7 +3,8 @@
 /upload/ride_images/
 /upload/trip_*.png
 /assets/upload/
-/api/upload/
+/api/upload/*
+!/api/upload/.htaccess
 /api/uploads/
 /api/Banner/
 /ecorider/
@@ -20,3 +21,82 @@ bootTel.dat
 adminer.php
 cgi-bin/
 .well-known/
+
+# Settings of each computer or server: copy the *.example.php file and fill it in
+/application/config/config.php
+/application/config/database.php
+/api/application/config/config.php
+/api/application/config/database.php
+
+# Login sessions written by the API
+/api/False/
+
+# Server-specific configuration
+/application/config/database2.php
+/application/config/constants.php
+/api/application/config/email.php
+/api/application/config/constants.php
+
+# Other server settings
+.user.ini
+php.ini
+
+# Payment gateway credentials (only if these files contain live secrets)
+/api/application/config/paypal.php
+/api/application/config/paytm.php
+
+# Admin language files edited directly on server
+/includes/English.php
+/includes/English1.php
+/includes/Englisch.php
+
+# Private or generated server files
+/storage/*
+/api/application/logs/*
+!/api/application/logs/index.html
+/application/logs/*
+!/application/logs/index.html
+
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Composer dependencies (if installed during deployment)
+/vendor/
+
+# Node dependencies (if any)
+/node_modules/
+
+# CodeIgniter cache files
+/application/cache/*
+!/application/cache/index.html
+!/application/cache/.htaccess
+
+/api/application/cache/*
+!/api/application/cache/index.html
+!/api/application/cache/.htaccess
+
+# Temporary and backup files
+*.bak
+*.tmp
+*.old
+*.swp
+*.swo
+*~
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE settings
+.idea/
+.vscode/
+
+# Private credentials and keys
+/service-account*.json
+/firebase-adminsdk*.json
+*.p12
+*.pfx

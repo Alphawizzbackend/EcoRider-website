@@ -1,0 +1,70 @@
+name: Production Deployment
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy-to-server:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # Everything excluded here belongs to the server and is never replaced by a deployment.
+      # A new setting in one of these files must be added on the server by hand.
+      - name: Deploy via Rsync
+        uses: Burnett01/rsync-deployments@7.1.0
+        with:
+          switches: >-
+            -avzr
+            --exclude=/.git/
+            --exclude=/.github/
+            --exclude=.env
+            --exclude=vendor/
+            --exclude=storage/
+            --exclude=/.htaccess
+            --exclude=/api/.htaccess
+            --exclude=.user.ini
+            --exclude=php.ini
+            --exclude=/application/config/config.php
+            --exclude=/application/config/database.php
+            --exclude=/application/config/database2.php
+            --exclude=/application/config/constants.php
+            --exclude=/application/config/paypallib_config.php
+            --exclude=/api/application/config/config.php
+            --exclude=/api/application/config/database.php
+            --exclude=/api/application/config/email.php
+            --exclude=/api/application/config/constants.php
+            --exclude=/paytm/lib/config_paytm.php
+            --exclude=/includes/English.php
+            --exclude=/includes/English1.php
+            --exclude=/includes/Englisch.php
+            --exclude=/upload/
+            --exclude=/api/upload/
+            --exclude=/api/uploads/
+            --exclude=/api/Banner/
+            --exclude=/assets/upload/
+            --exclude=/assets/documents/
+            --exclude=/assets/images/images/
+            --exclude=/api/False/
+            --exclude=/ci_sessions/
+            --exclude=/application/cache/
+            --exclude=/application/logs/
+            --exclude=/api/application/cache/
+            --exclude=/api/application/logs/
+            --exclude=/ecorider/
+            --exclude=/git.sh
+            --exclude=/router.php
+            --exclude=adminer.php
+            --exclude=*.sql
+            --exclude=error_log
+            --exclude=.ftpquota
+          path: ./
+          remote_path: /home/developmentalpha/public_html/eco_rider
+          remote_host: ${{ secrets.SERVER_IP }}
+          remote_user: ${{ secrets.SERVER_USER }}
+          remote_key: ${{ secrets.SSH_PRIVATE_KEY }}
+          remote_port: 22
