@@ -38,6 +38,7 @@ jobs:
             --exclude=/api/application/config/database.php
             --exclude=/api/application/config/email.php
             --exclude=/api/application/config/constants.php
+            --exclude=/api/application/config/test_otp.php
             --exclude=/paytm/lib/config_paytm.php
             --exclude=/includes/English.php
             --exclude=/includes/English1.php

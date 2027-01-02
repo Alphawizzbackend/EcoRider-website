@@ -30,6 +30,7 @@ class Driver_auth_model extends CI_Model
         parent::__construct();
         $this->load->database();
         $this->config->load('driver_auth', FALSE, TRUE);
+        $this->config->load('test_otp', FALSE, TRUE); // only on a development server
     }
 
     // ---------------------------------------------------------------- accounts
@@ -282,6 +283,9 @@ class Driver_auth_model extends CI_Model
     /** 'sms' for a phone. For an email address 'email' when that is set up, else 'sms'. Null: cannot send. */
     public function channel($to_email = false)
     {
+        if (!$to_email && $this->test_mode()) {
+            return 'sms'; // needs no SMS gateway, see deliver()
+        }
         if ($this->outbox() !== '') {
             return $to_email ? 'email' : 'sms';
         }
@@ -398,6 +402,9 @@ class Driver_auth_model extends CI_Model
         $phone = is_object($driver_or_phone) ? $this->normalize_phone((string) $driver_or_phone->phone) : $driver_or_phone;
         $to = $channel === 'email' ? $this->normalize_email((string) $driver_or_phone->email) : $phone;
         $text = strtr($this->config->item($this->otp_text), ['{otp}' => $code, '{minutes}' => $this->config->item('driver_otp_minutes')]);
+        if ($channel === 'sms' && $this->test_mode()) {
+            return true; // the test app shows the code, see test_otp()
+        }
         if ($to === '') {
             $result = ['status' => 'failed', 'error' => 'no_address'];
         } elseif ($this->outbox() !== '') {
@@ -441,10 +448,30 @@ class Driver_auth_model extends CI_Model
         return $local && ENVIRONMENT !== 'production' ? (string) $this->config->item('driver_otp_outbox') : '';
     }
 
-    /** Local tests without an SMS gateway: the field with the code for the app's OTP page. Else empty. */
+    /**
+     * Development server without an SMS gateway: true when this request may see the code, for any number.
+     * Every condition of config/test_otp.php must be met. That file is missing on all other servers.
+     */
+    protected function test_mode()
+    {
+        $test = $this->config->item('test_otp');
+        if (!is_array($test)) {
+            return false;
+        }
+        $until = isset($test['until']) ? DateTime::createFromFormat('!Y-m-d', (string) $test['until']) : false;
+        $host = strtolower((string) preg_replace('/:\d+$/', '', isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : ''));
+        $key = isset($_SERVER['HTTP_X_TEST_OTP_KEY']) ? (string) $_SERVER['HTTP_X_TEST_OTP_KEY'] : '';
+        $hash = isset($test['key_hash']) ? (string) $test['key_hash'] : '';
+        return $until && $until >= new DateTime('today') && $until <= new DateTime('today +31 days')
+            && !empty($test['host']) && $host === strtolower((string) $test['host'])
+            && strlen($key) >= 32 && strlen($hash) === 64 && hash_equals($hash, hash('sha256', $key));
+    }
+
+    /** Tests without an SMS gateway: the field with the code for the app's OTP page. Else empty. */
     public function test_otp($code)
     {
-        return $this->config->item('otp_show_in_app') === true && $this->outbox() !== '' ? ['test_otp' => $code] : [];
+        $local = $this->config->item('otp_show_in_app') === true && $this->outbox() !== '';
+        return $local || $this->test_mode() ? ['test_otp' => $code] : [];
     }
 
     // ---------------------------------------------------------------- sessions
