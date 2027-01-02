@@ -884,9 +884,13 @@ abstract class REST_Controller extends CI_Controller {
         $rules = (array) $this->config->item('input_rules');
         $harmless = ! empty($rules[$endpoint]['harmless']);
         $type = isset($_SERVER['CONTENT_TYPE']) ? $_SERVER['CONTENT_TYPE'] : '';
-        if ( ! $harmless && empty($_POST) && empty($_FILES) && ! empty($_SERVER['CONTENT_LENGTH']) && stripos($type, 'multipart/form-data') === 0)
+        // PHP drops the whole request when it is larger than post_max_size (for example 40M).
+        // A small request without any field is fine: the apps ask for lists like the cities that way.
+        $max = (string) ini_get('post_max_size');
+        $limit = (int) $max * (['k' => 1024, 'm' => 1048576, 'g' => 1073741824][strtolower(substr($max, -1))] ?? 1);
+        $size = isset($_SERVER['CONTENT_LENGTH']) ? (int) $_SERVER['CONTENT_LENGTH'] : 0;
+        if ( ! $harmless && $limit > 0 && $size > $limit && empty($_POST) && empty($_FILES) && stripos($type, 'multipart/form-data') === 0)
         {
-            // PHP drops the whole request when it is larger than post_max_size
             return ['status' => FALSE, 'message' => 'The pictures are too large. Please choose smaller ones.'];
         }
         $wrong = [];

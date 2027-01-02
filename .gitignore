@@ -37,6 +37,9 @@ cgi-bin/
 /api/application/config/email.php
 /api/application/config/constants.php
 
+# Shows OTPs in the test apps: only on the development server
+/api/application/config/test_otp.php
+
 # Other server settings
 .user.ini
 php.ini
